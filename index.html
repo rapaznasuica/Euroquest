@@ -1,0 +1,2689 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="EUROQUEST" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b0f1e" id="meta-theme-color" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>EUROQUEST — Hauptstädte-Trainer</title>
+  <!-- Inline SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%230b0f1e' stroke-width='4'/%3E%3Cpath d='M14 32h36M32 14a26 26 0 0 1 0 36M32 14a26 26 0 0 0 0 36' fill='none' stroke='%230b0f1e' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- D3 v7 & TopoJSON Client v3 for the interactive Europe vector map -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b0f1e;
+      --bg-elev: rgba(17, 24, 44, 0.78);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --map-stroke: #0b0f1e;
+      --shadow-glow: 0 10px 32px rgba(2, 6, 23, 0.45);
+    }
+    html:not(.dark) {
+      --bg: #f1f5f9;
+      --bg-elev: rgba(255, 255, 255, 0.88);
+      --border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --text-muted: #475569;
+      --map-stroke: #f8fafc;
+      --shadow-glow: 0 10px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Ambient glowing background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(620px circle at 10% 6%, rgba(34, 211, 238, 0.13), transparent 60%),
+        radial-gradient(680px circle at 90% 10%, rgba(168, 85, 247, 0.13), transparent 60%),
+        radial-gradient(560px circle at 50% 96%, rgba(16, 185, 129, 0.09), transparent 60%);
+    }
+    html:not(.dark) body::before {
+      background:
+        radial-gradient(620px circle at 10% 6%, rgba(34, 211, 238, 0.16), transparent 60%),
+        radial-gradient(680px circle at 90% 10%, rgba(168, 85, 247, 0.10), transparent 60%);
+    }
+
+    .glass {
+      background: var(--bg-elev);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-glow);
+    }
+    .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
+
+    /* 3D Flashcard Flip */
+    .perspective { perspective: 1200px; }
+    .flip-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .flip-inner.is-flipped { transform: rotateY(180deg); }
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.5rem;
+    }
+    .flip-back { transform: rotateY(180deg); }
+
+    /* Map styling */
+    .map-container svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    .map-container svg:active { cursor: grabbing; }
+    .country-path {
+      stroke: var(--map-stroke);
+      stroke-width: 0.7;
+      transition: fill 0.25s ease, opacity 0.2s ease, stroke 0.2s ease;
+      cursor: pointer;
+    }
+    .country-path:hover {
+      filter: brightness(1.18);
+      stroke: #ffffff;
+      stroke-width: 1.25;
+    }
+    .pin-marker circle.pin-dot {
+      stroke: #0b0f1e;
+      stroke-width: 1.4;
+      cursor: pointer;
+    }
+    .pin-marker:hover circle.pin-dot {
+      filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.95));
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.95; }
+      100% { transform: scale(3.2); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.1s ease-out infinite;
+    }
+
+    /* Confetti canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.94) translateY(4px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    /* Safe-area padding for mobile bottom nav */
+    .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem); }
+  </style>
+</head>
+<body class="selection:bg-cyan-500/30 selection:text-cyan-200 pb-24 md:pb-10">
+
+  <!-- Confetti Overlay -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Toast / Notification Stack -->
+  <div id="toast-container" class="fixed top-20 right-4 z-[60] flex flex-col gap-2 max-w-[90vw]"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 glass border-b border-[var(--border)]">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <button onclick="switchTab('start')" class="flex items-center gap-2.5 group focus:outline-none shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-violet-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-cyan-500/20 group-hover:scale-105 transition">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>
+          </svg>
+        </div>
+        <div class="text-left leading-tight">
+          <div class="font-display font-bold text-lg tracking-tight bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">EUROQUEST</div>
+          <div class="text-[10px] uppercase tracking-widest text-[var(--text-muted)] font-semibold">Hauptstädte-Trainer</div>
+        </div>
+      </button>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1 bg-slate-500/10 p-1 rounded-2xl border border-[var(--border)]" id="desktop-nav">
+        <button data-tab="start" onclick="switchTab('start')" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition">Start</button>
+        <button data-tab="lernen" onclick="switchTab('lernen')" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition">Lernen</button>
+        <button data-tab="arena" onclick="switchTab('arena')" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition">Arena</button>
+        <button data-tab="statistik" onclick="switchTab('statistik')" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition">Statistik</button>
+      </nav>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div class="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold font-display" title="Tägliche Serie">
+          <span>🔥</span><span id="hdr-streak">0</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 text-xs font-bold font-display" title="Erfahrungspunkte">
+          <span>⚡</span><span id="hdr-xp">0</span> XP
+        </div>
+        <!-- Always-visible Transfer / Backup Button -->
+        <button onclick="openTransferModal('export')" title="Spielstand übertragen (Export/Import)"
+          class="h-9 px-2.5 sm:px-3 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-300 text-xs font-bold flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 10l5-5 5 5M12 5v10M17 14l-5 5-5-5"/>
+          </svg>
+          <span class="hidden sm:inline">Transfer</span>
+        </button>
+        <button onclick="toggleSound()" id="btn-sound" title="Sound an/aus" class="w-9 h-9 rounded-xl glass flex items-center justify-center hover:scale-105 transition text-base">
+          🔊
+        </button>
+        <button onclick="toggleTheme()" id="btn-theme" title="Hell/Dunkel wechseln" class="w-9 h-9 rounded-xl glass flex items-center justify-center hover:scale-105 transition text-base">
+          🌙
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="max-w-6xl mx-auto px-4 pt-5 pb-8">
+
+    <!-- ==================== TAB 1: START (ÜBERSICHT) ==================== -->
+    <section id="tab-start" class="tab-section space-y-5 pop-in">
+
+      <!-- EMPTY-STATE IMPORT WELCOME BANNER (Shown when no local stats exist & not dismissed) -->
+      <div id="empty-import-banner" class="hidden glass rounded-3xl p-5 sm:p-6 border border-cyan-400/50 bg-gradient-to-br from-cyan-500/15 via-violet-500/10 to-emerald-500/10 relative overflow-hidden pop-in">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1.5 max-w-2xl">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 text-[11px] font-bold uppercase tracking-wider">
+              <span>⇄</span> Handy ↔ PC Transfer
+            </div>
+            <h2 class="font-display font-bold text-xl sm:text-2xl">Du lernst schon auf einem anderen Gerät?</h2>
+            <p class="text-sm text-[var(--text-muted)]">
+              Deine Statistiken bleiben privat <strong>nur in diesem Browser</strong> gespeichert. Wenn du schon auf Handy, Tablet oder PC geübt hast, kannst du deinen Fortschritt jetzt ganz einfach per <strong>Backup-Datei (.json)</strong> oder <strong>Save-Code</strong> importieren.
+            </p>
+          </div>
+          <div class="flex flex-wrap sm:flex-col gap-2 shrink-0">
+            <button onclick="openTransferModal('import')" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-display font-bold text-sm shadow-lg shadow-cyan-500/20 hover:scale-[1.02] transition whitespace-nowrap">
+              📥 Fortschritt importieren
+            </button>
+            <button onclick="dismissImportBanner()" class="px-4 py-2 rounded-2xl bg-slate-500/15 hover:bg-slate-500/25 border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)] transition whitespace-nowrap">
+              Neu starten / Ausblenden
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Status Card -->
+      <div class="glass rounded-3xl p-6 md:p-8 relative overflow-hidden">
+        <div class="absolute -right-12 -top-12 w-52 h-52 rounded-full bg-gradient-to-br from-cyan-500/20 to-violet-500/20 blur-2xl pointer-events-none"></div>
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold font-display">
+              <span id="dash-level-badge">LVL 1</span>
+              <span>•</span>
+              <span id="dash-level-title">Rucksack-Starter</span>
+            </div>
+            <h1 class="font-display font-bold text-3xl md:text-4xl tracking-tight">
+              Knack alle <span class="bg-gradient-to-r from-cyan-400 via-violet-400 to-emerald-400 bg-clip-text text-transparent">Hauptstädte Europas</span>
+            </h1>
+            <p class="text-[var(--text-muted)] text-sm md:text-base max-w-xl">
+              Mit klugen Eselsbrücken, interaktiver Karte und smartem Spaced-Repetition-Training — schwierige Länder tauchen automatisch öfter auf, bis sie sitzen.
+            </p>
+            <!-- XP Progress Bar -->
+            <div class="pt-2 max-w-md">
+              <div class="flex justify-between text-xs font-semibold mb-1.5">
+                <span class="text-cyan-400 font-display" id="dash-xp-text">0 / 100 XP</span>
+                <span class="text-[var(--text-muted)]" id="dash-xp-next">bis Level 2</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-500/20 overflow-hidden">
+                <div id="dash-xp-bar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mastery Ring -->
+          <div class="flex items-center gap-5 shrink-0">
+            <div class="relative w-28 h-28 flex items-center justify-center">
+              <svg class="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" stroke="currentColor" stroke-width="9" fill="none" class="text-slate-500/20" />
+                <circle id="dash-mastery-ring" cx="50" cy="50" r="42" stroke="url(#ringGrad)" stroke-width="9" stroke-linecap="round" fill="none"
+                  stroke-dasharray="263.89" stroke-dashoffset="263.89" class="transition-all duration-700" />
+                <defs>
+                  <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#22d3ee" />
+                    <stop offset="100%" stop-color="#10b981" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="absolute text-center">
+                <div class="font-display font-bold text-xl leading-none" id="dash-mastered-count">0/46</div>
+                <div class="text-[10px] text-[var(--text-muted)] font-semibold mt-1 uppercase tracking-wider">Gemeistert</div>
+              </div>
+            </div>
+            <div class="space-y-2 text-sm">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                <span class="text-[var(--text-muted)]">Serie:</span>
+                <strong class="font-display" id="dash-streak">0 Tage</strong>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                <span class="text-[var(--text-muted)]">Baustellen:</span>
+                <strong class="font-display text-rose-400" id="dash-struggle-count">0</strong>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                <span class="text-[var(--text-muted)]">Genauigkeit:</span>
+                <strong class="font-display text-emerald-400" id="dash-accuracy">0%</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Start CTAs -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <button onclick="quickStartQuiz('smart')" class="group text-left glass rounded-3xl p-6 border-cyan-500/30 hover:border-cyan-400/70 transition relative overflow-hidden">
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-400 uppercase tracking-wider">
+                <span>⚡</span> Empfohlen
+              </div>
+              <h2 class="font-display font-bold text-2xl">Smart-Training starten</h2>
+              <p class="text-sm text-[var(--text-muted)]">Adaptiver Mix: Priorisiert automatisch die Hauptstädte, die dir noch schwerfallen.</p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-500 text-slate-950 flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition">
+              🎯
+            </div>
+          </div>
+        </button>
+
+        <button onclick="quickStartQuiz('baustellen')" class="group text-left glass rounded-3xl p-6 border-rose-500/30 hover:border-rose-400/70 transition relative overflow-hidden">
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold text-rose-400 uppercase tracking-wider">
+                <span>🔥</span> Gezielter Drill
+              </div>
+              <h2 class="font-display font-bold text-2xl">Baustellen drillen (<span id="cta-baustellen-num">0</span>)</h2>
+              <p class="text-sm text-[var(--text-muted)]">Geh direkt auf deine Stolperfallen los — mit sofortiger Eselsbrücke bei jedem Fehler.</p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition">
+              🔥
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Scope & Region Filter -->
+      <div class="glass rounded-3xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 class="font-display font-bold text-lg">Region auswählen</h3>
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <input type="checkbox" id="toggle-eurasia" onchange="toggleEurasia(this.checked)" class="sr-only peer" />
+            <div class="w-10 h-6 bg-slate-500/30 rounded-full peer peer-checked:bg-violet-500 relative transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:w-5 after:h-5 after:rounded-full after:transition-all peer-checked:after:translate-x-4"></div>
+            <span class="text-xs font-semibold text-[var(--text-muted)]">+5 Eurasien-Länder <span class="text-violet-400">(TR, GE, AM, AZ, KZ)</span></span>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-2" id="dash-region-pills"></div>
+      </div>
+
+      <!-- Top Baustellen Preview -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display font-bold text-lg">Deine nächsten Baustellen</h3>
+          <button onclick="switchTab('statistik')" class="text-xs font-semibold text-cyan-400 hover:underline">Alle ansehen →</button>
+        </div>
+        <div id="dash-baustellen-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LERNEN ==================== -->
+    <section id="tab-lernen" class="tab-section hidden space-y-5 pop-in">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex flex-wrap gap-1.5 glass p-1.5 rounded-2xl" id="learn-subtabs">
+          <button data-sub="karte" onclick="switchLearnSub('karte')" class="learn-sub-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">🗺️ Karte</button>
+          <button data-sub="karten" onclick="switchLearnSub('karten')" class="learn-sub-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">🃏 Karteikarten</button>
+          <button data-sub="liste" onclick="switchLearnSub('liste')" class="learn-sub-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">📚 Übersicht</button>
+          <button data-sub="tricks" onclick="switchLearnSub('tricks')" class="learn-sub-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">💡 Lern-Tricks</button>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span class="font-semibold">Aktiv:</span>
+          <span id="learn-active-scope" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-400 font-bold">Alle (46)</span>
+        </div>
+      </div>
+
+      <!-- SUB 1: INTERAKTIVE KARTE -->
+      <div id="learn-sub-karte" class="learn-sub-pane space-y-4">
+        <div class="glass rounded-3xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-xs">
+              <input id="map-search" type="text" placeholder="Land oder Hauptstadt suchen…" oninput="onMapSearch(this.value)"
+                class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm focus:outline-none focus:border-cyan-400" />
+              <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>Neu</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Baustelle</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Am Üben</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Gut</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Gemeistert</span>
+              <button onclick="resetMapZoom('learn-map')" class="ml-2 px-2.5 py-1 rounded-lg bg-slate-500/15 hover:bg-slate-500/25 border border-[var(--border)] transition">↺ Reset</button>
+            </div>
+          </div>
+
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950/40 border border-[var(--border)] h-[420px] sm:h-[520px] map-container" id="learn-map">
+            <div class="absolute inset-0 flex items-center justify-center text-sm text-[var(--text-muted)]" id="learn-map-loading">
+              Lade interaktive Europakarte…
+            </div>
+          </div>
+          <p class="text-xs text-[var(--text-muted)]">
+            Tipp: Klicke auf ein Land oder einen leuchtenden Pin (Zwergstaaten, Zypern & Kosovo), um die Lernkarte mit Eselsbrücke und Aussprache zu öffnen. Zoomen mit Mausrad oder Pinch.
+          </p>
+        </div>
+      </div>
+
+      <!-- SUB 2: 3D KARTEIKARTEN -->
+      <div id="learn-sub-karten" class="learn-sub-pane hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 glass rounded-2xl p-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <button onclick="setFlashcardDir('c2cap')" id="fc-dir-c2cap" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 transition">Land → Hauptstadt</button>
+            <button onclick="setFlashcardDir('cap2c')" id="fc-dir-cap2c" class="px-3 py-1.5 rounded-xl bg-slate-500/10 text-[var(--text-muted)] border border-[var(--border)] transition">Hauptstadt → Land</button>
+            <button onclick="toggleFCBaustellen()" id="fc-only-baust" class="px-3 py-1.5 rounded-xl bg-slate-500/10 text-[var(--text-muted)] border border-[var(--border)] transition">🔥 Nur Baustellen</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-display font-bold text-[var(--text-muted)]" id="fc-counter">1 / 46</span>
+            <button onclick="shuffleFlashcards()" class="px-3 py-1.5 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 border border-[var(--border)] text-xs font-semibold transition">🔀 Mischen</button>
+          </div>
+        </div>
+
+        <div class="max-w-xl mx-auto">
+          <div class="perspective h-[340px] sm:h-[360px] cursor-pointer" onclick="flipFlashcard()">
+            <div class="flip-inner" id="fc-inner">
+              <!-- Front -->
+              <div class="flip-face glass p-7 flex flex-col items-center justify-between border-cyan-500/25">
+                <div class="w-full flex items-center justify-between">
+                  <span id="fc-region-badge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-slate-500/15 text-[var(--text-muted)]">Region</span>
+                  <div class="flex items-center gap-2">
+                    <span id="fc-status-badge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-500/15 text-[var(--text-muted)]">Box 0</span>
+                    <button onclick="event.stopPropagation(); speakCurrentFC()" title="Vorlesen" class="w-8 h-8 rounded-lg bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25 transition flex items-center justify-center">🔊</button>
+                  </div>
+                </div>
+                <div class="text-center space-y-4">
+                  <div id="fc-front-visual" class="flex justify-center"></div>
+                  <div id="fc-front-text" class="font-display font-bold text-3xl sm:text-4xl tracking-tight">Deutschland</div>
+                  <div id="fc-front-sub" class="text-xs font-semibold uppercase tracking-widest text-cyan-400">Wie heißt die Hauptstadt?</div>
+                </div>
+                <div class="text-[11px] text-[var(--text-muted)] font-semibold">Tippen oder <kbd class="px-1.5 py-0.5 rounded bg-slate-500/20">Leertaste</kbd> zum Umdrehen</div>
+              </div>
+
+              <!-- Back -->
+              <div class="flip-face flip-back glass p-6 sm:p-7 flex flex-col justify-between border-violet-500/35">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider text-violet-400">Lösung & Eselsbrücke</span>
+                  <button onclick="event.stopPropagation(); openCountryModal(currentFC().id)" class="text-xs font-semibold text-cyan-400 hover:underline">✏️ Notiz bearbeiten</button>
+                </div>
+                <div class="text-center space-y-2 my-2">
+                  <div id="fc-back-answer" class="font-display font-bold text-3xl sm:text-4xl text-emerald-400">Berlin</div>
+                  <div id="fc-back-sub" class="text-xs text-[var(--text-muted)] font-semibold">Deutschland</div>
+                </div>
+                <div class="space-y-2 text-left text-xs sm:text-sm">
+                  <div class="p-3 rounded-2xl bg-violet-500/10 border border-violet-500/25">
+                    <span class="font-bold text-violet-400">🧠 Eselsbrücke: </span>
+                    <span id="fc-back-mnemonic"></span>
+                  </div>
+                  <div class="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs">
+                    <span class="font-bold text-amber-400">⚡ Fakt / Falle: </span>
+                    <span id="fc-back-fact"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Leitner Rating Buttons -->
+          <div class="grid grid-cols-3 gap-3 mt-4">
+            <button onclick="rateFlashcard('again')" class="py-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-display font-bold text-sm transition">
+              🔁 Nochmal
+            </button>
+            <button onclick="rateFlashcard('hard')" class="py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 font-display font-bold text-sm transition">
+              🤔 Schwer
+            </button>
+            <button onclick="rateFlashcard('good')" class="py-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 font-display font-bold text-sm transition">
+              ✅ Sitzt!
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB 3: ÜBERSICHT -->
+      <div id="learn-sub-liste" class="learn-sub-pane hidden space-y-4">
+        <div class="glass rounded-2xl p-3 flex flex-col sm:flex-row gap-3">
+          <input id="list-search" type="text" placeholder="Suchen (Land, Hauptstadt, Eselsbrücke)…" oninput="renderCountryList()"
+            class="flex-1 px-4 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm focus:outline-none focus:border-cyan-400" />
+          <select id="list-status-filter" onchange="renderCountryList()" class="px-3 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm focus:outline-none focus:border-cyan-400">
+            <option value="all">Alle Status</option>
+            <option value="baustelle">🔥 Baustellen</option>
+            <option value="neu">Neu (Box 0)</option>
+            <option value="learning">Am Üben (Box 1–4)</option>
+            <option value="mastered">Gemeistert (Box 5)</option>
+          </select>
+        </div>
+        <div id="country-list-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- SUB 4: LERN-TRICKS -->
+      <div id="learn-sub-tricks" class="learn-sub-pane hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="glass rounded-3xl p-5 space-y-2 border-cyan-500/25">
+            <div class="text-2xl">⚡</div>
+            <h3 class="font-display font-bold text-lg text-cyan-400">1. Active Recall statt nur lesen</h3>
+            <p class="text-sm text-[var(--text-muted)]">Das Gehirn merkt sich Fakten bis zu 3× besser, wenn es sie aktiv <em>abrufen</em> muss. Nutze deshalb die Karteikarten und die Arena, statt nur die Liste zu überfliegen.</p>
+          </div>
+          <div class="glass rounded-3xl p-5 space-y-2 border-violet-500/25">
+            <div class="text-2xl">📦</div>
+            <h3 class="font-display font-bold text-lg text-violet-400">2. Spaced Repetition (Leitner-Boxen)</h3>
+            <p class="text-sm text-[var(--text-muted)]">Richtige Antworten wandern in höhere Boxen, falsche sofort zurück nach vorne — so verschwendest du keine Zeit mit dem, was du schon kannst.</p>
+          </div>
+          <div class="glass rounded-3xl p-5 space-y-2 border-emerald-500/25">
+            <div class="text-2xl">🧭</div>
+            <h3 class="font-display font-bold text-lg text-emerald-400">3. Die Baltikum-Regel: TaRiV</h3>
+            <p class="text-sm text-[var(--text-muted)]">Von Nord nach Süd: <strong>E</strong>stland → <strong>Ta</strong>llinn, <strong>L</strong>ettland → <strong>Ri</strong>ga, <strong>L</strong>itauen → <strong>V</strong>ilnius. Merksatz: <em>„Tante Rosa verreist!“</em></p>
+          </div>
+          <div class="glass rounded-3xl p-5 space-y-2 border-amber-500/25">
+            <div class="text-2xl">🔤</div>
+            <h3 class="font-display font-bold text-lg text-amber-400">4. Der „n“-Trick: Slowenien vs. Slowakei</h3>
+            <p class="text-sm text-[var(--text-muted)]"><strong>Slowe<span class="underline">n</span>ien</strong> hat ein „n“ → <strong>Ljublja<span class="underline">n</span>a</strong> hat auch ein „n“. Die <strong>Slowakei</strong> hat kein „n“ → <strong>Bratislava</strong> hat auch keins!</p>
+          </div>
+          <div class="glass rounded-3xl p-5 space-y-2 border-rose-500/25">
+            <div class="text-2xl">🚨</div>
+            <h3 class="font-display font-bold text-lg text-rose-400">5. Die zwei „Bu“-Fallen & Klassiker</h3>
+            <p class="text-sm text-[var(--text-muted)]"><strong>Bu</strong>dapest = Ungarn (Buda + Pest). <strong>Bu</strong>karest = Rumänien. Weitere Fallen: Schweiz = <strong>Bern</strong> (nicht Zürich), Türkei = <strong>Ankara</strong> (nicht Istanbul), Niederlande = <strong>Amsterdam</strong> (Regierung in Den Haag), Monaco = <strong>Monaco</strong> (nicht Monte Carlo).</p>
+          </div>
+          <div class="glass rounded-3xl p-5 space-y-2 border-blue-500/25">
+            <div class="text-2xl">✨</div>
+            <h3 class="font-display font-bold text-lg text-blue-400">6. Eigene Eselsbrücken erfinden</h3>
+            <p class="text-sm text-[var(--text-muted)]">Selbst erdachte, lustige Bilder bleiben am längsten hängen. Speichere sie auf jeder Karte — sie werden automatisch in deinem Backup mitgenommen!</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ARENA (5 TEST-MODI) ==================== -->
+    <section id="tab-arena" class="tab-section hidden space-y-5 pop-in">
+      <div id="arena-setup" class="space-y-5">
+        <div class="glass rounded-3xl p-5 space-y-4">
+          <h2 class="font-display font-bold text-2xl">Wähle deinen Arena-Modus</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="mode-cards">
+            <button onclick="selectMode('mc')" data-mode="mc" class="mode-card text-left p-4 rounded-2xl border transition">
+              <div class="text-2xl mb-1">🎯</div>
+              <div class="font-display font-bold">Multiple Choice</div>
+              <div class="text-xs text-[var(--text-muted)]">4 clevere Antworten mit Verwechslungs-Fallen & Tipps.</div>
+            </button>
+            <button onclick="selectMode('type')" data-mode="type" class="mode-card text-left p-4 rounded-2xl border transition">
+              <div class="text-2xl mb-1">⌨️</div>
+              <div class="font-display font-bold">Tippen-Challenge</div>
+              <div class="text-xs text-[var(--text-muted)]">Schreib die Hauptstadt selbst — mit Toleranz für Tippfehler & Akzente.</div>
+            </button>
+            <button onclick="selectMode('map')" data-mode="map" class="mode-card text-left p-4 rounded-2xl border transition">
+              <div class="text-2xl mb-1">🗺️</div>
+              <div class="font-display font-bold">Karten-Klick</div>
+              <div class="text-xs text-[var(--text-muted)]">Finde das gesuchte Land direkt auf der Europakarte!</div>
+            </button>
+            <button onclick="selectMode('match')" data-mode="match" class="mode-card text-left p-4 rounded-2xl border transition">
+              <div class="text-2xl mb-1">🧩</div>
+              <div class="font-display font-bold">Paar-Sprint</div>
+              <div class="text-xs text-[var(--text-muted)]">Verbinde 6 Länder & Hauptstädte auf Zeit — knack deine Bestzeit!</div>
+            </button>
+            <button onclick="selectMode('blitz')" data-mode="blitz" class="mode-card text-left p-4 rounded-2xl border transition">
+              <div class="text-2xl mb-1">⚡</div>
+              <div class="font-display font-bold">60s-Blitz</div>
+              <div class="text-xs text-[var(--text-muted)]">Arcade-Sprint gegen die Uhr! Knacke deinen Highscore.</div>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border)]">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-muted)] mb-1">Auswahl / Scope</label>
+              <select id="arena-scope" class="w-full px-3 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm font-semibold focus:outline-none focus:border-cyan-400">
+                <option value="smart">⚡ Smart-Mix (Baustellen-Fokus)</option>
+                <option value="baustellen">🔥 Nur Baustellen</option>
+                <option value="west">West-/Mitteleuropa</option>
+                <option value="nord">Nordeuropa & Baltikum</option>
+                <option value="sued">Südeuropa</option>
+                <option value="zwerg">Zwergstaaten</option>
+                <option value="ost">Osteuropa</option>
+                <option value="balkan">Balkan / Südosteuropa</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-muted)] mb-1">Richtung</label>
+              <select id="arena-dir" class="w-full px-3 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm font-semibold focus:outline-none focus:border-cyan-400">
+                <option value="c2cap">Land → Hauptstadt</option>
+                <option value="cap2c">Hauptstadt → Land</option>
+                <option value="mixed">Gemischt</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-muted)] mb-1">Fragen pro Runde</label>
+              <select id="arena-len" class="w-full px-3 py-2 rounded-xl bg-slate-500/10 border border-[var(--border)] text-sm font-semibold focus:outline-none focus:border-cyan-400">
+                <option value="10">10 Fragen</option>
+                <option value="20">20 Fragen</option>
+                <option value="all">Alle verfügbaren</option>
+              </select>
+            </div>
+          </div>
+
+          <button onclick="startArena()" class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-display font-bold text-base shadow-lg shadow-cyan-500/25 hover:scale-[1.02] active:scale-[0.98] transition">
+            Runde starten 🚀
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Quiz HUD & Stage -->
+      <div id="arena-play" class="hidden space-y-4">
+        <div class="glass rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3">
+          <button onclick="quitArena()" class="px-3 py-1.5 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 text-xs font-semibold transition">← Beenden</button>
+          <div class="flex-1 max-w-xs">
+            <div class="flex justify-between text-[11px] font-bold mb-1">
+              <span id="hud-progress-label">Frage 1 / 10</span>
+              <span id="hud-combo" class="text-amber-400 hidden">🔥 3x Combo</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-500/20 overflow-hidden">
+              <div id="hud-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-300" style="width: 10%"></div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 font-display font-bold text-sm">
+            <span id="hud-timer" class="hidden text-rose-400 tabular-nums">60s</span>
+            <span class="text-emerald-400">✓ <span id="hud-score">0</span></span>
+          </div>
+        </div>
+
+        <div id="arena-stage" class="glass rounded-3xl p-5 sm:p-7 min-h-[340px]"></div>
+      </div>
+
+      <div id="arena-summary" class="hidden space-y-5 pop-in"></div>
+    </section>
+
+    <!-- ==================== TAB 4: STATISTIK & ERFOLGE ==================== -->
+    <section id="tab-statistik" class="tab-section hidden space-y-6 pop-in">
+      <!-- Prominent Backup / Transfer Card -->
+      <div class="glass rounded-3xl p-5 sm:p-6 border border-violet-500/35 bg-gradient-to-r from-violet-500/10 to-cyan-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-300">
+            <span>⇄</span> Cross-Device Backup
+          </div>
+          <h3 class="font-display font-bold text-xl">Spielstand übertragen (Handy ↔ PC)</h3>
+          <p class="text-xs sm:text-sm text-[var(--text-muted)]" id="stats-backup-status">
+            ⚠️ Noch kein Backup erstellt — sichere deinen Fortschritt per Code oder Datei.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button onclick="openTransferModal('export')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-display font-bold text-xs sm:text-sm hover:scale-[1.02] transition">
+            📤 Exportieren
+          </button>
+          <button onclick="openTransferModal('import')" class="px-4 py-2.5 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 border border-[var(--border)] font-display font-bold text-xs sm:text-sm transition">
+            📥 Importieren
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="stats-kpis"></div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass rounded-3xl p-5 space-y-4">
+          <h3 class="font-display font-bold text-lg">Leitner-Box-Verteilung</h3>
+          <div id="stats-leitner-chart" class="flex items-end justify-between gap-2 h-44 pt-4"></div>
+        </div>
+        <div class="glass rounded-3xl p-5 space-y-4">
+          <h3 class="font-display font-bold text-lg">Fortschritt pro Region</h3>
+          <div id="stats-region-bars" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- Baustellen Ranking -->
+      <div class="glass rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-display font-bold text-lg">🔥 Baustellen-Ranking</h3>
+          <button onclick="quickStartQuiz('baustellen')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-bold transition">Jetzt drillen</button>
+        </div>
+        <div id="stats-struggle-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- Achievements -->
+      <div class="glass rounded-3xl p-5 space-y-4">
+        <h3 class="font-display font-bold text-lg">🏆 Erfolge & Abzeichen</h3>
+        <div id="stats-achievements" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-[var(--border)] px-2 pt-2 pb-safe flex justify-around" id="mobile-nav">
+    <button data-tab="start" onclick="switchTab('start')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold">
+      <span class="text-lg">🏠</span><span>Start</span>
+    </button>
+    <button data-tab="lernen" onclick="switchTab('lernen')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold">
+      <span class="text-lg">🗺️</span><span>Lernen</span>
+    </button>
+    <button data-tab="arena" onclick="switchTab('arena')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold">
+      <span class="text-lg">🎯</span><span>Arena</span>
+    </button>
+    <button data-tab="statistik" onclick="switchTab('statistik')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold">
+      <span class="text-lg">📊</span><span>Statistik</span>
+    </button>
+  </nav>
+
+  <!-- Country Detail / Edit Mnemonic Modal -->
+  <div id="country-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm" onclick="if(event.target===this) closeCountryModal()">
+    <div class="glass rounded-3xl max-w-md w-full p-6 space-y-4 pop-in border border-cyan-500/30" id="country-modal-body"></div>
+  </div>
+
+  <!-- TRANSFER / BACKUP MODAL (EXPORT + IMPORT + DANGER ZONE) -->
+  <div id="transfer-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto" onclick="if(event.target===this) closeTransferModal()">
+    <div class="glass rounded-3xl max-w-lg w-full p-5 sm:p-6 space-y-4 pop-in border border-violet-500/40 my-auto max-h-[92vh] overflow-y-auto">
+      <!-- Header -->
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-display font-bold text-xl">⇄ Spielstand übertragen</h3>
+          <p class="text-xs text-[var(--text-muted)]">Nimm deinen Fortschritt sicher zwischen Handy, Tablet und PC mit.</p>
+        </div>
+        <button onclick="closeTransferModal()" class="w-8 h-8 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <!-- Mode Tabs -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-500/10 p-1 rounded-2xl border border-[var(--border)]">
+        <button id="tm-tab-export" onclick="switchTransferTab('export')" class="py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition">📤 Exportieren</button>
+        <button id="tm-tab-import" onclick="switchTransferTab('import')" class="py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition">📥 Importieren</button>
+      </div>
+
+      <!-- TAB 1: EXPORT -->
+      <div id="tm-pane-export" class="space-y-4">
+        <!-- Snapshot Card -->
+        <div class="p-4 rounded-2xl bg-slate-500/10 border border-[var(--border)] space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Aktueller Spielstand auf diesem Gerät</div>
+          <div class="grid grid-cols-3 gap-2 text-center text-xs" id="tm-export-snapshot"></div>
+        </div>
+
+        <!-- Option A: Save-Code -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold">Option A: Save-Code kopieren</label>
+            <button onclick="copySaveCode()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-display font-bold text-xs hover:scale-[1.02] transition">
+              📋 Save-Code kopieren
+            </button>
+          </div>
+          <textarea id="tm-export-code" readonly rows="3" onclick="this.select()"
+            class="w-full p-2.5 rounded-xl bg-slate-950/50 border border-[var(--border)] font-mono text-[11px] text-cyan-300 focus:outline-none focus:border-cyan-400 break-all"></textarea>
+          <p id="tm-copy-msg" class="text-[11px] text-emerald-400 font-semibold hidden"></p>
+        </div>
+
+        <!-- Option B: File Download -->
+        <div class="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold">Option B: Backup-Datei (.json)</div>
+            <div class="text-[11px] text-[var(--text-muted)]">Lade deinen Spielstand als Datei herunter.</div>
+          </div>
+          <button onclick="downloadBackupFile()" class="px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-display font-bold text-xs transition whitespace-nowrap">
+            💾 Datei herunterladen
+          </button>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-[11px] text-[var(--text-muted)]">
+          💡 <strong>Hinweis:</strong> Deine Statistiken liegen nur in diesem Browser. Nutze den Code oder die Datei, um sie auf Handy, Tablet oder PC mitzunehmen.
+        </div>
+      </div>
+
+      <!-- TAB 2: IMPORT -->
+      <div id="tm-pane-import" class="hidden space-y-4">
+        <!-- Option A: Paste Code -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-bold">Option A: Save-Code einfügen</label>
+          <textarea id="tm-import-input" rows="3" placeholder="EQ1:... hier einfügen (oder Backup-JSON einfügen)"
+            class="w-full p-2.5 rounded-xl bg-slate-500/10 border border-[var(--border)] font-mono text-xs focus:outline-none focus:border-cyan-400"></textarea>
+          <button onclick="parseImportText()" class="w-full py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-display font-bold text-xs transition">
+            🔍 Code prüfen & Vorschau anzeigen
+          </button>
+        </div>
+
+        <!-- Option B: File Picker / Drag & Drop -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-bold">Option B: Backup-Datei auswählen (.json / .txt)</label>
+          <label id="tm-dropzone"
+            class="flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed border-[var(--border)] hover:border-violet-400/60 bg-slate-500/5 cursor-pointer transition text-center gap-1">
+            <span class="text-2xl">📂</span>
+            <span class="text-xs font-semibold">Tippen zum Auswählen oder Datei hierher ziehen</span>
+            <span class="text-[10px] text-[var(--text-muted)]">Unterstützt euroquest-backup-*.json & .txt mit EQ1-Code</span>
+            <input type="file" id="tm-file-input" accept=".json,.txt,application/json,text/plain" class="hidden" onchange="handleImportFile(this.files[0])" />
+          </label>
+        </div>
+
+        <!-- Validation Error -->
+        <div id="tm-import-error" class="hidden p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-semibold"></div>
+
+        <!-- Preview & Confirm Card -->
+        <div id="tm-import-preview" class="hidden space-y-3 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/40 pop-in">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">✅ Backup gültig — Vorschau</span>
+            <span id="tm-prev-date" class="text-[11px] text-[var(--text-muted)] font-semibold"></span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-950/35 border border-[var(--border)]">
+              <div class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold mb-1">Im Backup</div>
+              <div id="tm-prev-backup-stats" class="space-y-0.5 text-[11px]"></div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-950/35 border border-[var(--border)]">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-bold mb-1">Dieses Gerät</div>
+              <div id="tm-prev-local-stats" class="space-y-0.5 text-[11px]"></div>
+            </div>
+          </div>
+          <div id="tm-prev-warn" class="hidden text-[11px] text-amber-300 font-semibold">
+            ⚠️ Achtung: Dein aktueller Stand auf diesem Gerät wird ersetzt (du kannst direkt danach „Rückgängig“ klicken).
+          </div>
+          <button onclick="confirmImport()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-display font-bold text-sm shadow-lg hover:scale-[1.01] transition">
+            ✅ Diesen Spielstand laden & übernehmen
+          </button>
+        </div>
+      </div>
+
+      <!-- Subtle Danger Zone -->
+      <div class="pt-3 border-t border-[var(--border)] flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-[var(--text-muted)]">Gefahrenzone</span>
+          <button id="tm-reset-step1" onclick="showResetConfirm(true)" class="text-[11px] font-bold text-rose-400 hover:underline">
+            🗑️ Alle Daten zurücksetzen
+          </button>
+        </div>
+        <div id="tm-reset-step2" class="hidden p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-rose-300">Wirklich ALLES löschen?</span>
+          <div class="flex gap-2">
+            <button onclick="showResetConfirm(false)" class="px-3 py-1.5 rounded-lg bg-slate-500/20 text-xs font-semibold">Abbrechen</button>
+            <button onclick="confirmResetProgress()" class="px-3 py-1.5 rounded-lg bg-rose-500 text-white text-xs font-bold">Ja, löschen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Map Hover Tooltip -->
+  <div id="map-tooltip" class="fixed z-50 pointer-events-none hidden px-3 py-2 rounded-xl glass text-xs font-semibold shadow-xl border border-cyan-400/40"></div>
+
+  <script>
+    /* =====================================================================
+       1. COMPLETE DATASET: 46 Core Europe + 5 Optional Eurasia = 51 Total
+       ===================================================================== */
+    const REGIONS = {
+      all: { label: 'Alle', color: '#22d3ee' },
+      west: { label: 'West-/Mitteleuropa', color: '#38bdf8' },
+      nord: { label: 'Nordeuropa', color: '#818cf8' },
+      sued: { label: 'Südeuropa', color: '#fbbf24' },
+      zwerg: { label: 'Zwergstaaten', color: '#f472b6' },
+      ost: { label: 'Osteuropa', color: '#a855f7' },
+      balkan: { label: 'Balkan', color: '#f43f5e' },
+      eurasien: { label: 'Eurasien (+5)', color: '#10b981' },
+    };
+
+    const COUNTRIES = [
+      // West-/Mitteleuropa (10)
+      { id:'276', code:'de', emoji:'🇩🇪', coords:[13.40,52.52], name:'Deutschland', capital:'Berlin', alts:[], region:'west', core:true,
+        mnemonic:'In <strong>Berlin</strong> steht der <strong>Bär</strong> im Wappen — „Bär-lin“!',
+        fact:'Berlin ist fast neunmal so groß wie Paris und hat mehr Brücken als Venedig.', confusers:['040','756','616'] },
+      { id:'040', code:'at', emoji:'🇦🇹', coords:[16.37,48.21], name:'Österreich', capital:'Wien', alts:[], region:'west', core:true,
+        mnemonic:'In <strong>Wien</strong> isst man <strong>Wien</strong>er Schnitzel und tanzt Walzer.',
+        fact:'Nur rund 60 km entfernt liegt Bratislava — näher sind sich kaum zwei Hauptstädte.', confusers:['756','703','348'] },
+      { id:'756', code:'ch', emoji:'🇨🇭', coords:[7.45,46.95], name:'Schweiz', capital:'Bern', alts:[], region:'west', core:true,
+        mnemonic:'Die Schweiz hat <strong>Bärn</strong> (Bern) als Bundesstadt — der Bär im Wappen!',
+        fact:'Stolperfalle: Nicht Zürich und nicht Genf! Bern ist offiziell die Bundesstadt.', confusers:['040','438','276'] },
+      { id:'250', code:'fr', emoji:'🇫🇷', coords:[2.35,48.86], name:'Frankreich', capital:'Paris', alts:[], region:'west', core:true,
+        mnemonic:'In <strong>Paris</strong> leuchtet der Eiffelturm wie ein <strong>Par</strong>adies der Lichter.',
+        fact:'Paris wird auch die „Stadt der Lichter“ genannt.', confusers:['056','442','724'] },
+      { id:'056', code:'be', emoji:'🇧🇪', coords:[4.35,50.85], name:'Belgien', capital:'Brüssel', alts:['Bruessel'], region:'west', core:true,
+        mnemonic:'In <strong>Brüssel</strong> isst man <strong>Brüssel</strong>er Waffeln mit Schokolade.',
+        fact:'Hier sitzen die meisten wichtigen Institutionen der EU und der NATO.', confusers:['528','442','250'] },
+      { id:'528', code:'nl', emoji:'🇳🇱', coords:[4.90,52.37], name:'Niederlande', capital:'Amsterdam', alts:[], region:'west', core:true,
+        mnemonic:'An der <strong>Am</strong>stel stehen Dämme → <strong>Amsterdam</strong>!',
+        fact:'Stolperfalle: Amsterdam ist die Hauptstadt, Regierung & König sitzen in Den Haag.', confusers:['056','208','372'] },
+      { id:'442', code:'lu', emoji:'🇱🇺', coords:[6.13,49.61], name:'Luxemburg', capital:'Luxemburg', alts:['Luxemburg-Stadt','Luxemburg Stadt'], region:'west', core:true, pin:true,
+        mnemonic:'Einfach merken: Das Land und die Hauptstadt heißen <strong>gleich</strong>!',
+        fact:'Als eines der wenigen Länder bietet Luxemburg komplett kostenlosen ÖPNV.', confusers:['056','438','492'] },
+      { id:'826', code:'gb', emoji:'🇬🇧', coords:[-0.13,51.51], name:'Vereinigtes Königreich', capital:'London', alts:[], region:'west', core:true,
+        mnemonic:'Big Ben, rote Busse und <strong>London</strong> Eye an der Themse.',
+        fact:'London war die erste Stadt der Welt mit einer U-Bahn (1863).', confusers:['372','250','528'] },
+      { id:'372', code:'ie', emoji:'🇮🇪', coords:[-6.26,53.35], name:'Irland', capital:'Dublin', alts:[], region:'west', core:true,
+        mnemonic:'Auf der grünen Insel gibt’s einen <strong>Dub</strong>-Sound in <strong>Dublin</strong>.',
+        fact:'Der Name kommt von „Dubh Linn“, was auf Irisch „schwarzer Teich“ bedeutet.', confusers:['826','352','578'] },
+      { id:'203', code:'cz', emoji:'🇨🇿', coords:[14.44,50.08], name:'Tschechien', capital:'Prag', alts:[], region:'west', core:true,
+        mnemonic:'Das „Goldene <strong>Prag</strong>“ — die Stadt der hundert Türme an der Moldau.',
+        fact:'Die Prager Burg ist eine der größten geschlossenen Burganlagen der Welt.', confusers:['703','616','040'] },
+
+      // Nordeuropa & Baltikum (8)
+      { id:'208', code:'dk', emoji:'🇩🇰', coords:[12.57,55.68], name:'Dänemark', capital:'Kopenhagen', alts:[], region:'nord', core:true,
+        mnemonic:'Kopen-<strong>Hagen</strong> = „Kaufmannshafen“ am Meer in Dänemark.',
+        fact:'Hier gilt eine der höchsten Fahrrad-Quoten der Welt.', confusers:['578','752','528'] },
+      { id:'578', code:'no', emoji:'🇳🇴', coords:[10.75,59.91], name:'Norwegen', capital:'Oslo', alts:[], region:'nord', core:true,
+        mnemonic:'In <strong>Oslo</strong> ist es im Winter „<strong>o</strong>h <strong>s</strong>o <strong>lo</strong>cker“ verschneit.',
+        fact:'Oslo ist von riesigen Wäldern und einem Fjord umgeben.', confusers:['752','208','246'] },
+      { id:'752', code:'se', emoji:'🇸🇪', coords:[18.07,59.33], name:'Schweden', capital:'Stockholm', alts:[], region:'nord', core:true,
+        mnemonic:'<strong>Stock</strong>holm liegt auf 14 Inseln, verbunden wie ein <strong>Stock</strong>werk aus Brücken.',
+        fact:'Die U-Bahn von Stockholm gilt als die längste Kunstgalerie der Welt.', confusers:['578','246','208'] },
+      { id:'246', code:'fi', emoji:'🇫🇮', coords:[24.94,60.17], name:'Finnland', capital:'Helsinki', alts:[], region:'nord', core:true,
+        mnemonic:'In <strong>Hel</strong>sinki schwitzt man nicht in der Hölle, sondern in der Sauna!',
+        fact:'Auf rund 5,5 Mio. Finnen kommen über 3 Millionen Saunen.', confusers:['752','233','578'] },
+      { id:'352', code:'is', emoji:'🇮🇸', coords:[-21.94,64.15], name:'Island', capital:'Reykjavík', alts:['Reykjavik'], region:'nord', core:true,
+        mnemonic:'<strong>Reykjavík</strong> heißt „<strong>Rauchbucht</strong>“ — wegen der dampfenden heißen Quellen!',
+        fact:'Nördlichste Hauptstadt eines souveränen Staates weltweit.', confusers:['372','578','208'] },
+      { id:'233', code:'ee', emoji:'🇪🇪', coords:[24.75,59.44], name:'Estland', capital:'Tallinn', alts:[], region:'nord', core:true,
+        mnemonic:'Baltikum-Regel <strong>TaRiV</strong>: Estland = <strong>Ta</strong>llinn („<strong>Ta</strong>nte Rosa verreist“)!',
+        fact:'Estland ist extrem digital — selbst Wahlen gehen online.', confusers:['428','440','246'] },
+      { id:'428', code:'lv', emoji:'🇱🇻', coords:[24.11,56.95], name:'Lettland', capital:'Riga', alts:[], region:'nord', core:true,
+        mnemonic:'Baltikum-Regel <strong>TaRiV</strong>: Lettland = <strong>Ri</strong>ga („Tante <strong>Ro</strong>sa verreist“)!',
+        fact:'Riga ist berühmt für seine riesige Altstadt im Jugendstil.', confusers:['233','440','112'] },
+      { id:'440', code:'lt', emoji:'🇱🇹', coords:[25.28,54.69], name:'Litauen', capital:'Vilnius', alts:[], region:'nord', core:true,
+        mnemonic:'Baltikum-Regel <strong>TaRiV</strong>: Litauen = <strong>V</strong>ilnius („Tante Rosa <strong>v</strong>erreist“)!',
+        fact:'Von Nord nach Süd alphabetisch: Estland/Tallinn, Lettland/Riga, Litauen/Vilnius.', confusers:['428','233','112'] },
+
+      // Südeuropa (5)
+      { id:'620', code:'pt', emoji:'🇵🇹', coords:[-9.14,38.72], name:'Portugal', capital:'Lissabon', alts:[], region:'sued', core:true,
+        mnemonic:'In <strong>Lissabon</strong> fahren gelbe Straßenbahnen — „<strong>Lis</strong>tige Bahn“!',
+        fact:'Westlichste Hauptstadt auf dem europäischen Festland.', confusers:['724','380','300'] },
+      { id:'724', code:'es', emoji:'🇪🇸', coords:[-3.70,40.42], name:'Spanien', capital:'Madrid', alts:[], region:'sued', core:true,
+        mnemonic:'Real <strong>Madrid</strong> liegt genau in der Mitte Spaniens.',
+        fact:'Mit ca. 650 m über dem Meer die höchstgelegene EU-Hauptstadt.', confusers:['620','020','380'] },
+      { id:'380', code:'it', emoji:'🇮🇹', coords:[12.50,41.90], name:'Italien', capital:'Rom', alts:[], region:'sued', core:true,
+        mnemonic:'Alle Wege führen nach <strong>Rom</strong> — in die „Ewige Stadt“!',
+        fact:'Mitten in Rom liegt ein eigener, winziger Staat: die Vatikanstadt.', confusers:['336','674','300'] },
+      { id:'300', code:'gr', emoji:'🇬🇷', coords:[23.73,37.98], name:'Griechenland', capital:'Athen', alts:[], region:'sued', core:true,
+        mnemonic:'Göttin <strong>Athene</strong> beschützt die Akropolis in <strong>Athen</strong>.',
+        fact:'Hier fanden 1896 die ersten modernen Olympischen Spiele statt.', confusers:['196','008','470'] },
+      { id:'196', code:'cy', emoji:'🇨🇾', coords:[33.38,35.19], name:'Zypern', capital:'Nikosia', alts:['Lefkosia'], region:'sued', core:true, pin:true,
+        mnemonic:'Auf Zypern ruft der Sieger <strong>Niko</strong>: „<strong>Sia</strong>-sieg!“ → <strong>Nikosia</strong>.',
+        fact:'Nikosia ist die letzte geteilte Hauptstadt Europas.', confusers:['470','300','792'] },
+
+      // Zwergstaaten (6)
+      { id:'020', code:'ad', emoji:'🇦🇩', coords:[1.52,42.51], name:'Andorra', capital:'Andorra la Vella', alts:['Andorra'], region:'zwerg', core:true, pin:true,
+        mnemonic:'<strong>Andorra la Vella</strong> — „das alte Andorra“ hoch in den Pyrenäen.',
+        fact:'Andorra hat keinen eigenen Flughafen und keinen Bahnhof.', confusers:['492','674','438'] },
+      { id:'438', code:'li', emoji:'🇱🇮', coords:[9.52,47.14], name:'Liechtenstein', capital:'Vaduz', alts:[], region:'zwerg', core:true, pin:true,
+        mnemonic:'Liechtenstein ist so klein, da <strong>duz</strong>t jeder jeden: <strong>Va-duz</strong>!',
+        fact:'Stolperfalle: Schaan hat mehr Einwohner, aber Vaduz ist die Hauptstadt.', confusers:['756','442','020'] },
+      { id:'492', code:'mc', emoji:'🇲🇨', coords:[7.42,43.73], name:'Monaco', capital:'Monaco', alts:[], region:'zwerg', core:true, pin:true,
+        mnemonic:'Stadtstaat: Land und Hauptstadt heißen <strong>Monaco</strong>!',
+        fact:'Stolperfalle: Monte Carlo ist nur ein berühmter Stadtteil.', confusers:['674','336','442'] },
+      { id:'674', code:'sm', emoji:'🇸🇲', coords:[12.45,43.94], name:'San Marino', capital:'San Marino', alts:['Città di San Marino','Citta di San Marino'], region:'zwerg', core:true, pin:true,
+        mnemonic:'Auch hier gleich: <strong>San Marino</strong> (offiziell <em>Città di San Marino</em>).',
+        fact:'San Marino gilt als die älteste noch bestehende Republik der Welt.', confusers:['336','492','020'] },
+      { id:'336', code:'va', emoji:'🇻🇦', coords:[12.45,41.90], name:'Vatikanstadt', capital:'Vatikanstadt', alts:['Vatikan'], region:'zwerg', core:true, pin:true,
+        mnemonic:'So winzig, dass Land und Hauptstadt <strong>Vatikanstadt</strong> heißen.',
+        fact:'Kleinster Staat der Welt — kleiner als viele Freizeitparks!', confusers:['674','492','380'] },
+      { id:'470', code:'mt', emoji:'🇲🇹', coords:[14.51,35.90], name:'Malta', capital:'Valletta', alts:[], region:'zwerg', core:true, pin:true,
+        mnemonic:'Auf Malta tanzt man in <strong>Bal</strong>lettschuhen durch <strong>Val</strong>letta!',
+        fact:'Valletta ist die südlichste Hauptstadt Europas.', confusers:['196','300','380'] },
+
+      // Osteuropa (8)
+      { id:'616', code:'pl', emoji:'🇵🇱', coords:[21.01,52.23], name:'Polen', capital:'Warschau', alts:[], region:'ost', core:true,
+        mnemonic:'In Polen sagt man: „<strong>War schau</strong> mal, was für eine tolle Altstadt!“',
+        fact:'Die Altstadt wurde nach dem 2. Weltkrieg originalgetreu wieder aufgebaut.', confusers:['203','112','804'] },
+      { id:'703', code:'sk', emoji:'🇸🇰', coords:[17.11,48.15], name:'Slowakei', capital:'Bratislava', alts:[], region:'ost', core:true,
+        mnemonic:'<strong>„n“-Trick:</strong> Slowakei & <strong>Bratislava</strong> haben <strong>kein „n“</strong> (anders als Slowe<strong>n</strong>ien/Ljublja<strong>n</strong>a)!',
+        fact:'Nur ca. 60 km entfernt von Wien — beide liegen an der Donau.', confusers:['705','203','348'] },
+      { id:'348', code:'hu', emoji:'🇭🇺', coords:[19.04,47.50], name:'Ungarn', capital:'Budapest', alts:[], region:'ost', core:true,
+        mnemonic:'„<strong>Bu</strong>“-Falle: <strong>Bu</strong>dapest besteht aus <strong>Buda + Pest</strong> an der Donau!',
+        fact:'Budapest hat mehr Thermalquellen als jede andere Hauptstadt der Welt.', confusers:['642','703','688'] },
+      { id:'642', code:'ro', emoji:'🇷🇴', coords:[26.10,44.43], name:'Rumänien', capital:'Bukarest', alts:[], region:'ost', core:true,
+        mnemonic:'„<strong>Bu</strong>“-Falle: <strong>Bu</strong>karest gehört zu Rumänien.',
+        fact:'Wird wegen seiner Prachtbauten manchmal „Klein-Paris des Ostens“ genannt.', confusers:['348','498','100'] },
+      { id:'498', code:'md', emoji:'🇲🇩', coords:[28.86,47.01], name:'Moldau', capital:'Chișinău', alts:['Chisinau','Kischinau'], region:'ost', core:true,
+        mnemonic:'In der Moldau-<strong>Au</strong> legt man sich aufs <strong>Kissen</strong> → <strong>Chișinău</strong>!',
+        fact:'Chisinau und Kischinau werden ebenfalls als richtig akzeptiert.', confusers:['642','804','100'] },
+      { id:'804', code:'ua', emoji:'🇺🇦', coords:[30.52,50.45], name:'Ukraine', capital:'Kyjiw', alts:['Kiew','Kyiv'], region:'ost', core:true,
+        mnemonic:'<strong>Kyjiw</strong> (deutsch auch <strong>Kiew</strong>) liegt am großen Fluss Dnepr.',
+        fact:'Beide Schreibweisen — Kyjiw und Kiew — werden als richtig gewertet.', confusers:['112','643','498'] },
+      { id:'112', code:'by', emoji:'🇧🇾', coords:[27.56,53.90], name:'Belarus', capital:'Minsk', alts:[], region:'ost', core:true,
+        mnemonic:'Im weißen Belarus ist es im Winter <strong>min</strong>imal kalt → <strong>Minsk</strong>!',
+        fact:'Der frühere deutsche Name für Belarus lautet Weißrussland.', confusers:['804','643','440'] },
+      { id:'643', code:'ru', emoji:'🇷🇺', coords:[37.62,55.76], name:'Russland', capital:'Moskau', alts:[], region:'ost', core:true,
+        mnemonic:'In <strong>Moskau</strong> steht der Kreml mit den bunten Zwiebeltürmen.',
+        fact:'Mit über 12 Mio. Einwohnern die größte Stadt Europas.', confusers:['112','804','398'] },
+
+      // Balkan / Südosteuropa (9)
+      { id:'705', code:'si', emoji:'🇸🇮', coords:[14.51,46.06], name:'Slowenien', capital:'Ljubljana', alts:['Laibach'], region:'balkan', core:true,
+        mnemonic:'<strong>„n“-Trick:</strong> Slowe<strong>n</strong>ien & Ljublja<strong>n</strong>a haben beide ein <strong>„n“</strong>!',
+        fact:'Das Wahrzeichen der Stadt ist ein grüner Drache.', confusers:['703','191','040'] },
+      { id:'191', code:'hr', emoji:'🇭🇷', coords:[15.98,45.81], name:'Kroatien', capital:'Zagreb', alts:[], region:'balkan', core:true,
+        mnemonic:'Kroatien: <strong>Za</strong>ck, ab in den Urlaub über <strong>Za</strong>greb!',
+        fact:'Hier gibt es das berühmte „Museum der zerbrochenen Beziehungen“.', confusers:['705','070','688'] },
+      { id:'070', code:'ba', emoji:'🇧🇦', coords:[18.41,43.86], name:'Bosnien und Herzegowina', capital:'Sarajevo', alts:[], region:'balkan', core:true,
+        mnemonic:'<strong>Sara</strong> reist mit dem <strong>Je</strong>t ins grüne Tal von <strong>Sarajevo</strong>.',
+        fact:'Hier treffen orientalische und europäische Architektur direkt aufeinander.', confusers:['688','191','499'] },
+      { id:'688', code:'rs', emoji:'🇷🇸', coords:[20.45,44.82], name:'Serbien', capital:'Belgrad', alts:[], region:'balkan', core:true,
+        mnemonic:'<strong>Bel</strong> = weiß, <strong>Grad</strong> = Burg/Stadt → „Weiße Stadt“!',
+        fact:'Belgrad liegt genau dort, wo die Save in die Donau mündet.', confusers:['070','499','100'] },
+      { id:'499', code:'me', emoji:'🇲🇪', coords:[19.26,42.44], name:'Montenegro', capital:'Podgorica', alts:[], region:'balkan', core:true,
+        mnemonic:'Monte = Berg, <strong>Pod</strong>gorica = „unter dem kleinen Berg“!',
+        fact:'Stolperfalle: Cetinje ist der historische Königssitz, Podgorica ist Hauptstadt.', confusers:['688','008','070'] },
+      { id:'XK', code:'xk', emoji:'🇽🇰', coords:[21.17,42.66], name:'Kosovo', capital:'Pristina', alts:['Prishtina','Prishtinë'], region:'balkan', core:true, pin:true,
+        mnemonic:'Im Kosovo gibt’s eine <strong>Pris</strong>e Sonne auf dem <strong>Ti</strong>sch → <strong>Pristina</strong>!',
+        fact:'Das NEWBORN-Denkmal in Pristina wird jedes Jahr neu bemalt.', confusers:['008','807','688'] },
+      { id:'807', code:'mk', emoji:'🇲🇰', coords:[21.43,42.00], name:'Nordmazedonien', capital:'Skopje', alts:[], region:'balkan', core:true,
+        mnemonic:'In Nordmazedonien schaut man durchs Tele<strong>skop</strong> → <strong>Skopje</strong>!',
+        fact:'Bekannt für seine vielen Statuen und alten Steinbrücken.', confusers:['008','100','XK'] },
+      { id:'008', code:'al', emoji:'🇦🇱', coords:[19.82,41.33], name:'Albanien', capital:'Tirana', alts:[], region:'balkan', core:true,
+        mnemonic:'In Albanien gibt’s eine bunte <strong>Ti</strong>ger-A<strong>rena</strong> → <strong>Tirana</strong>!',
+        fact:'Berühmt für seine farbenfroh bemalten Wohnhäuser.', confusers:['807','499','XK'] },
+      { id:'100', code:'bg', emoji:'🇧🇬', coords:[23.32,42.70], name:'Bulgarien', capital:'Sofia', alts:[], region:'balkan', core:true,
+        mnemonic:'Die kluge <strong>Sofia</strong> ruht sich in Bulgarien auf dem <strong>Sofa</strong> aus.',
+        fact:'Eine der ältesten Städte Europas (über 7000 Jahre Geschichte).', confusers:['642','807','688'] },
+
+      // Optional Eurasien (+5)
+      { id:'792', code:'tr', emoji:'🇹🇷', coords:[32.86,39.93], name:'Türkei', capital:'Ankara', alts:[], region:'eurasien', core:false,
+        mnemonic:'In der Türkei werfen Schiffe den <strong>Anker</strong> → <strong>Ankara</strong> (nicht Istanbul)!',
+        fact:'Stolperfalle: Istanbul ist größer, aber Ankara ist die Hauptstadt.', confusers:['196','268','051'] },
+      { id:'268', code:'ge', emoji:'🇬🇪', coords:[44.79,41.69], name:'Georgien', capital:'Tiflis', alts:['Tbilisi'], region:'eurasien', core:false,
+        mnemonic:'Im Kaukasus gibt es <strong>ti</strong>efe Schluchten und <strong>Fl</strong>üsse → <strong>Tiflis</strong>!',
+        fact:'Der Name bedeutet „warmer Ort“ wegen der heißen Schwefelquellen.', confusers:['051','031','792'] },
+      { id:'051', code:'am', emoji:'🇦🇲', coords:[44.51,40.18], name:'Armenien', capital:'Jerewan', alts:['Eriwan','Yerevan'], region:'eurasien', core:false,
+        mnemonic:'<strong>Je</strong>der <strong>re</strong>ist nach <strong>Wan</strong> in Armenien → <strong>Jerewan</strong>!',
+        fact:'Wegen des rosa Vulkangesteins heißt sie auch „Rosa Stadt“.', confusers:['268','031','792'] },
+      { id:'031', code:'az', emoji:'🇦🇿', coords:[49.87,40.41], name:'Aserbaidschan', capital:'Baku', alts:[], region:'eurasien', core:false,
+        mnemonic:'Am Kaspischen Meer schmeckt das Essen in <strong>Ba</strong>ku wie ein <strong>Ba</strong>k-<strong>Ku</strong>chen.',
+        fact:'Mit ca. −28 m unter dem Meer die tiefstgelegene Hauptstadt der Welt!', confusers:['268','051','398'] },
+      { id:'398', code:'kz', emoji:'🇰🇿', coords:[71.47,51.17], name:'Kasachstan', capital:'Astana', alts:[], region:'eurasien', core:false,
+        mnemonic:'In Kasachstan gibt’s viel Platz bis zu den <strong>Ast</strong>ro-Sternen → <strong>Astana</strong>!',
+        fact:'Astana heißt übersetzt schlicht „Hauptstadt“.', confusers:['031','643','268'] },
+    ];
+
+    const COUNTRY_BY_ID = Object.fromEntries(COUNTRIES.map(c => [c.id, c]));
+    const LEVELS = [
+      { lvl: 1, title: 'Rucksack-Starter', xp: 0 },
+      { lvl: 2, title: 'Karten-Scouter', xp: 100 },
+      { lvl: 3, title: 'Grenz-Gänger', xp: 250 },
+      { lvl: 4, title: 'Hauptstadt-Jäger', xp: 450 },
+      { lvl: 5, title: 'Kompass-Profi', xp: 700 },
+      { lvl: 6, title: 'Eselsbrücken-Boss', xp: 1000 },
+      { lvl: 7, title: 'Kontinent-Kenner', xp: 1400 },
+      { lvl: 8, title: 'Atlas-Legende', xp: 1900 },
+      { lvl: 9, title: 'Europa-Champion', xp: 2500 },
+      { lvl: 10, title: 'GEO-Großmeister', xp: 3200 },
+    ];
+
+    const ACHIEVEMENTS = [
+      { id: 'first_win', icon: '🚀', title: 'Erste Schritte', desc: '1 Runde abgeschlossen' },
+      { id: 'streak_3', icon: '🔥', title: 'Auf Kurs', desc: '3 Tage Serie erreicht' },
+      { id: 'combo_10', icon: '⚡', title: '10er-Serie', desc: '10 Richtige in Folge' },
+      { id: 'type_pro', icon: '⌨️', title: 'Tipp-Profi', desc: 'Tippen-Challenge gemeistert' },
+      { id: 'custom_mnem', icon: '✍️', title: 'Eigene Eselsbrücke', desc: 'Persönliche Notiz gespeichert' },
+      { id: 'zwerg', icon: '👑', title: 'Zwergstaaten-Chef', desc: 'Alle 6 auf Box 3+' },
+      { id: 'balkan', icon: '🌋', title: 'Europa-Kenner', desc: 'Alle Balkan-Länder auf Box 3+' },
+      { id: 'blitz_10', icon: '⏱️', title: 'Blitz-Meister', desc: '10+ Punkte im 60s-Blitz' },
+      { id: 'backup_done', icon: '🛡️', title: 'Sicher ist sicher', desc: 'Backup erstellt oder exportiert' },
+      { id: 'master_all', icon: '🏆', title: 'Europa-Meister', desc: 'Alle 46 Kernländer gemeistert' },
+    ];
+
+    /* =====================================================================
+       2. STATE MANAGEMENT, LOCALSTORAGE & EMPTY-STATE DETECTION
+       ===================================================================== */
+    const STORAGE_KEY = 'euroquest_state_v1';
+
+    function defaultProgress() {
+      return { box: 0, attempts: 0, correct: 0, wrong: 0, streak: 0, lastSeen: 0, customNote: '' };
+    }
+
+    function defaultState() {
+      return {
+        v: 1,
+        totalAttempts: 0,
+        totalCorrect: 0,
+        xp: 0,
+        level: 1,
+        dailyStreak: 0,
+        lastStudyDate: '',
+        roundsPlayed: 0,
+        blitzHighscore: 0,
+        matchBestTime: null,
+        bestCombo: 0,
+        lastBackupAt: null,
+        achievements: [],
+        theme: 'dark',
+        soundOn: true,
+        includeEurasia: false,
+        dismissedImportBanner: false,
+        progress: {},
+      };
+    }
+
+    let state = loadState();
+    let activeRegion = 'all';
+    let currentTab = 'start';
+    let currentLearnSub = 'karte';
+    let undoSnapshot = null;      // Temporary in-memory undo snapshot after import
+    let pendingImportData = null; // Validated backup awaiting user confirmation
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const p = JSON.parse(raw);
+        return sanitizeState(p);
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function sanitizeState(raw) {
+      const base = defaultState();
+      if (!raw || typeof raw !== 'object') return base;
+      const merged = {
+        ...base,
+        ...raw,
+        v: 1,
+        totalAttempts: Number(raw.totalAttempts) || 0,
+        totalCorrect: Number(raw.totalCorrect) || 0,
+        xp: Number(raw.xp) || 0,
+        level: Number(raw.level) || 1,
+        dailyStreak: Number(raw.dailyStreak) || 0,
+        roundsPlayed: Number(raw.roundsPlayed) || 0,
+        blitzHighscore: Number(raw.blitzHighscore) || 0,
+        matchBestTime: raw.matchBestTime ? Number(raw.matchBestTime) : null,
+        bestCombo: Number(raw.bestCombo) || 0,
+        lastBackupAt: raw.lastBackupAt || null,
+        achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
+        theme: raw.theme === 'light' ? 'light' : 'dark',
+        soundOn: raw.soundOn !== false,
+        includeEurasia: Boolean(raw.includeEurasia),
+        dismissedImportBanner: Boolean(raw.dismissedImportBanner),
+        progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
+      };
+      // Support legacy customMnemonic key cleanly if present
+      Object.keys(merged.progress).forEach(id => {
+        const entry = merged.progress[id];
+        if (entry && !entry.customNote && entry.customMnemonic) {
+          entry.customNote = entry.customMnemonic;
+        }
+      });
+      return merged;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('⚠️ Speicher voll oder privater Modus aktiv', 'rose');
+      }
+    }
+
+    function getP(id) {
+      if (!state.progress[id]) state.progress[id] = defaultProgress();
+      return state.progress[id];
+    }
+
+    function hasAnyStats(st = state) {
+      if ((st.totalAttempts || 0) > 0) return true;
+      const vals = Object.values(st.progress || {});
+      return vals.some(p => p && ((p.attempts || 0) > 0 || (p.box || 0) > 0 || (p.customNote || '').trim().length > 0));
+    }
+
+    function getCustomNoteCount(st = state) {
+      return Object.values(st.progress || {}).filter(p => p && (p.customNote || '').trim().length > 0).length;
+    }
+
+    function getMasteredCount(st = state) {
+      return COUNTRIES.filter(c => (c.core || st.includeEurasia) && ((st.progress[c.id]?.box || 0) >= 5)).length;
+    }
+
+    function touchDailyStreak() {
+      const today = new Date().toISOString().slice(0, 10);
+      if (state.lastStudyDate === today) return;
+      const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+      state.dailyStreak = state.lastStudyDate === yesterday ? state.dailyStreak + 1 : 1;
+      state.lastStudyDate = today;
+      if (state.dailyStreak >= 3) unlockAchievement('streak_3');
+      saveState();
+    }
+
+    function getActiveCountries(regionOverride) {
+      const reg = regionOverride || activeRegion;
+      return COUNTRIES.filter(c => {
+        if (!c.core && !state.includeEurasia) return false;
+        if (reg === 'all') return true;
+        return c.region === reg;
+      });
+    }
+
+    function isBaustelle(c) {
+      const p = getP(c.id);
+      if (p.attempts === 0) return false;
+      const acc = p.correct / p.attempts;
+      return p.wrong > 0 && (acc < 0.7 || p.box <= 2);
+    }
+
+    function computeStruggleScore(c) {
+      const p = getP(c.id);
+      if (p.attempts === 0) return 3.2;
+      const wrongRatio = p.wrong / p.attempts;
+      let score = 1 + wrongRatio * 10 + Math.max(0, 5 - p.box) * 1.6;
+      if (isBaustelle(c)) score += 6;
+      return score;
+    }
+
+    function getMasteryStatus(c) {
+      const p = getP(c.id);
+      if (p.attempts === 0) return 'neu';
+      if (isBaustelle(c)) return 'baustelle';
+      if (p.box >= 5) return 'mastered';
+      if (p.box >= 3) return 'good';
+      return 'learning';
+    }
+
+    function getMasteryColor(status) {
+      const isDark = document.documentElement.classList.contains('dark');
+      switch (status) {
+        case 'baustelle': return '#f43f5e';
+        case 'learning': return '#f59e0b';
+        case 'good': return '#22d3ee';
+        case 'mastered': return '#10b981';
+        default: return isDark ? '#1e293b' : '#cbd5e1';
+      }
+    }
+
+    function recordAnswer(id, isCorrect) {
+      const p = getP(id);
+      p.attempts++;
+      p.lastSeen = Date.now();
+      state.totalAttempts++;
+      if (isCorrect) {
+        p.correct++;
+        p.streak++;
+        p.box = Math.min(5, p.box + 1);
+        state.totalCorrect++;
+        addXP(p.box === 5 ? 20 : 10);
+      } else {
+        p.wrong++;
+        p.streak = 0;
+        p.box = Math.max(0, p.box - 2);
+      }
+      touchDailyStreak();
+      checkAchievements();
+      saveState();
+      updateHeaderAndDash();
+      if (learnMapReady) colorizeMap('learn-map');
+    }
+
+    function getLevelInfo(xp) {
+      let current = LEVELS[0], next = LEVELS[1];
+      for (let i = 0; i < LEVELS.length; i++) {
+        if (xp >= LEVELS[i].xp) { current = LEVELS[i]; next = LEVELS[i + 1] || null; }
+      }
+      const pct = next ? Math.min(100, Math.round(((xp - current.xp) / (next.xp - current.xp)) * 100)) : 100;
+      return { current, next, pct };
+    }
+
+    function addXP(amount) {
+      const oldLvl = getLevelInfo(state.xp).current.lvl;
+      state.xp += amount;
+      const newInfo = getLevelInfo(state.xp);
+      state.level = newInfo.current.lvl;
+      if (newInfo.current.lvl > oldLvl) {
+        playSound('levelup');
+        fireConfetti();
+        showToast(`🎉 Level Up! Du bist jetzt LVL ${newInfo.current.lvl}`, 'violet');
+      }
+    }
+
+    function unlockAchievement(id) {
+      if (state.achievements.includes(id)) return;
+      state.achievements.push(id);
+      const a = ACHIEVEMENTS.find(x => x.id === id);
+      if (a) {
+        playSound('levelup');
+        fireConfetti();
+        showToast(`${a.icon} Erfolg: ${a.title}!`, 'emerald');
+      }
+      saveState();
+    }
+
+    function checkAchievements() {
+      const zwerg = COUNTRIES.filter(c => c.region === 'zwerg').every(c => getP(c.id).box >= 3);
+      if (zwerg) unlockAchievement('zwerg');
+      const balkan = COUNTRIES.filter(c => c.region === 'balkan').every(c => getP(c.id).box >= 3);
+      if (balkan) unlockAchievement('balkan');
+      const masteredCore = COUNTRIES.filter(c => c.core && getP(c.id).box >= 5).length;
+      if (masteredCore >= 46) unlockAchievement('master_all');
+    }
+
+    /* =====================================================================
+       3. MANUAL CROSS-DEVICE BACKUP / TRANSFER (EQ1: URL-SAFE BASE64 UTF-8)
+       ===================================================================== */
+    function utf8ToUrlSafeBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function urlSafeBase64ToUtf8(b64) {
+      let norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+      while (norm.length % 4) norm += '=';
+      const bin = atob(norm);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function buildExportPayload() {
+      const payload = {
+        app: 'EUROQUEST',
+        v: 1,
+        exportedAt: new Date().toISOString(),
+        data: state,
+      };
+      return JSON.stringify(payload);
+    }
+
+    function generateSaveCode() {
+      return 'EQ1:' + utf8ToUrlSafeBase64(buildExportPayload());
+    }
+
+    function openTransferModal(tab = 'export') {
+      showResetConfirm(false);
+      document.getElementById('tm-import-error').classList.add('hidden');
+      document.getElementById('tm-import-preview').classList.add('hidden');
+      document.getElementById('tm-copy-msg').classList.add('hidden');
+      pendingImportData = null;
+      const modal = document.getElementById('transfer-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      switchTransferTab(tab);
+    }
+
+    function closeTransferModal() {
+      const modal = document.getElementById('transfer-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function switchTransferTab(tab) {
+      const isExp = tab === 'export';
+      document.getElementById('tm-pane-export').classList.toggle('hidden', !isExp);
+      document.getElementById('tm-pane-import').classList.toggle('hidden', isExp);
+      document.getElementById('tm-tab-export').className = `py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition ${isExp ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 shadow' : 'text-[var(--text-muted)]'}`;
+      document.getElementById('tm-tab-import').className = `py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition ${!isExp ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 shadow' : 'text-[var(--text-muted)]'}`;
+
+      if (isExp) {
+        document.getElementById('tm-export-code').value = generateSaveCode();
+        const mastered = getMasteredCount(state);
+        const notes = getCustomNoteCount(state);
+        document.getElementById('tm-export-snapshot').innerHTML = `
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-cyan-400">${state.totalAttempts}</div><div class="text-[10px] text-[var(--text-muted)]">Antworten</div></div>
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-emerald-400">${mastered}</div><div class="text-[10px] text-[var(--text-muted)]">Gemeistert</div></div>
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-amber-400">${state.xp}</div><div class="text-[10px] text-[var(--text-muted)]">XP</div></div>
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-rose-400">${state.dailyStreak}</div><div class="text-[10px] text-[var(--text-muted)]">Tage Serie</div></div>
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-violet-400">${state.blitzHighscore}</div><div class="text-[10px] text-[var(--text-muted)]">Blitz-Rekord</div></div>
+          <div class="p-2 rounded-xl bg-slate-950/30"><div class="font-display font-bold text-base text-pink-400">${notes}</div><div class="text-[10px] text-[var(--text-muted)]">Eselsbrücken</div></div>
+        `;
+      }
+    }
+
+    function markBackupDone() {
+      state.lastBackupAt = new Date().toISOString();
+      unlockAchievement('backup_done');
+      saveState();
+      if (currentTab === 'statistik') renderStats();
+    }
+
+    function copySaveCode() {
+      const ta = document.getElementById('tm-export-code');
+      ta.value = generateSaveCode();
+      ta.select();
+      ta.setSelectionRange(0, 999999);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value).catch(() => {});
+      }
+      const msg = document.getElementById('tm-copy-msg');
+      msg.textContent = '✅ Code kopiert! Sende ihn dir z. B. per WhatsApp, Notiz oder E-Mail.';
+      msg.classList.remove('hidden');
+      markBackupDone();
+      playSound('correct');
+      showToast('📋 Save-Code kopiert!', 'emerald');
+    }
+
+    function downloadBackupFile() {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const blob = new Blob([buildExportPayload()], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `euroquest-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      markBackupDone();
+      playSound('correct');
+      showToast('💾 Backup-Datei heruntergeladen!', 'emerald');
+    }
+
+    function parseRawImportString(raw) {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) throw new Error('Bitte füge zuerst einen Save-Code oder wähle eine Backup-Datei aus.');
+      let jsonStr = trimmed;
+      if (trimmed.startsWith('EQ1:')) {
+        try {
+          jsonStr = urlSafeBase64ToUtf8(trimmed.slice(4).replace(/\s+/g, ''));
+        } catch (e) {
+          throw new Error('Der EQ1-Save-Code scheint unvollständig oder beschädigt zu sein.');
+        }
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(jsonStr);
+      } catch (e) {
+        throw new Error('Ungültiges Format: Weder ein gültiger EQ1-Code noch gültiges JSON.');
+      }
+      // Accept wrapped { app: 'EUROQUEST', v: 1, exportedAt, data } OR direct state object
+      const isWrapped = parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object';
+      const candidate = isWrapped ? parsed.data : parsed;
+      if (!candidate || typeof candidate !== 'object' || (!('progress' in candidate) && !('totalAttempts' in candidate) && !('xp' in candidate))) {
+        throw new Error('Diese Datei enthält keinen gültigen EUROQUEST-Spielstand.');
+      }
+      return {
+        exportedAt: (isWrapped && parsed.exportedAt) ? parsed.exportedAt : null,
+        data: sanitizeState(candidate),
+      };
+    }
+
+    function showImportPreview(result) {
+      pendingImportData = result.data;
+      document.getElementById('tm-import-error').classList.add('hidden');
+      const d = result.data;
+      const dateText = result.exportedAt
+        ? new Date(result.exportedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Datum unbekannt';
+      document.getElementById('tm-prev-date').textContent = dateText;
+      document.getElementById('tm-prev-backup-stats').innerHTML = `
+        <div>Antworten: <strong>${d.totalAttempts}</strong></div>
+        <div>Gemeistert: <strong>${getMasteredCount(d)}</strong></div>
+        <div>XP: <strong>${d.xp}</strong> • Serie: <strong>${d.dailyStreak}d</strong></div>
+        <div>Blitz: <strong>${d.blitzHighscore}</strong> • Notizen: <strong>${getCustomNoteCount(d)}</strong></div>
+      `;
+      document.getElementById('tm-prev-local-stats').innerHTML = `
+        <div>Antworten: <strong>${state.totalAttempts}</strong></div>
+        <div>Gemeistert: <strong>${getMasteredCount(state)}</strong></div>
+        <div>XP: <strong>${state.xp}</strong> • Serie: <strong>${state.dailyStreak}d</strong></div>
+        <div>Blitz: <strong>${state.blitzHighscore}</strong> • Notizen: <strong>${getCustomNoteCount(state)}</strong></div>
+      `;
+      document.getElementById('tm-prev-warn').classList.toggle('hidden', !hasAnyStats(state));
+      document.getElementById('tm-import-preview').classList.remove('hidden');
+    }
+
+    function parseImportText() {
+      const val = document.getElementById('tm-import-input').value;
+      try {
+        showImportPreview(parseRawImportString(val));
+      } catch (err) {
+        pendingImportData = null;
+        document.getElementById('tm-import-preview').classList.add('hidden');
+        const eEl = document.getElementById('tm-import-error');
+        eEl.textContent = '❌ ' + err.message;
+        eEl.classList.remove('hidden');
+      }
+    }
+
+    function handleImportFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          document.getElementById('tm-import-input').value = '';
+          showImportPreview(parseRawImportString(String(reader.result || '')));
+        } catch (err) {
+          pendingImportData = null;
+          document.getElementById('tm-import-preview').classList.add('hidden');
+          const eEl = document.getElementById('tm-import-error');
+          eEl.textContent = '❌ ' + err.message;
+          eEl.classList.remove('hidden');
+        }
+      };
+      reader.onerror = () => {
+        const eEl = document.getElementById('tm-import-error');
+        eEl.textContent = '❌ Die Datei konnte nicht gelesen werden.';
+        eEl.classList.remove('hidden');
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmImport() {
+      if (!pendingImportData) return;
+      // Save one-click Undo snapshot in memory
+      undoSnapshot = JSON.parse(JSON.stringify(state));
+      state = sanitizeState(pendingImportData);
+      state.dismissedImportBanner = true;
+      pendingImportData = null;
+      saveState();
+
+      applySettingsUI();
+      renderRegionPills();
+      updateArenaScopeDropdown();
+      updateHeaderAndDash();
+      if (currentTab === 'statistik') renderStats();
+      if (learnMapReady) colorizeMap('learn-map');
+
+      closeTransferModal();
+      playSound('levelup');
+      fireConfetti();
+      showToast('🎉 Spielstand übernommen!', 'emerald', {
+        label: 'Rückgängig',
+        onClick: undoLastImport,
+      });
+    }
+
+    function undoLastImport() {
+      if (!undoSnapshot) return;
+      state = sanitizeState(undoSnapshot);
+      undoSnapshot = null;
+      saveState();
+      applySettingsUI();
+      renderRegionPills();
+      updateHeaderAndDash();
+      if (currentTab === 'statistik') renderStats();
+      if (learnMapReady) colorizeMap('learn-map');
+      showToast('↩️ Vorheriger Spielstand wiederhergestellt', 'cyan');
+    }
+
+    function dismissImportBanner() {
+      state.dismissedImportBanner = true;
+      saveState();
+      updateHeaderAndDash();
+    }
+
+    function showResetConfirm(show) {
+      document.getElementById('tm-reset-step2').classList.toggle('hidden', !show);
+      document.getElementById('tm-reset-step1').classList.toggle('hidden', show);
+    }
+
+    function confirmResetProgress() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      undoSnapshot = null;
+      applySettingsUI();
+      renderRegionPills();
+      updateArenaScopeDropdown();
+      updateHeaderAndDash();
+      if (currentTab === 'statistik') renderStats();
+      if (learnMapReady) colorizeMap('learn-map');
+      closeTransferModal();
+      showToast('🗑️ Alle Daten zurückgesetzt', 'cyan');
+    }
+
+    /* =====================================================================
+       4. AUDIO, SPEECH, CONFETTI & TOASTS
+       ===================================================================== */
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(type) {
+      if (!state.soundOn) return;
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        if (type === 'correct') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.1);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now); osc.stop(now + 0.28);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(135, now + 0.18);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now); osc.stop(now + 0.22);
+        } else if (type === 'levelup') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'triangle';
+            o.connect(g); g.connect(ctx.destination);
+            o.frequency.setValueAtTime(freq, now + i * 0.08);
+            g.gain.setValueAtTime(0.1, now + i * 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
+            o.start(now + i * 0.08); o.stop(now + i * 0.08 + 0.35);
+          });
+        }
+      } catch (e) {}
+    }
+
+    function speakText(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'de-DE';
+        u.rate = 0.95;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function showToast(msg, color = 'cyan', action = null) {
+      const el = document.createElement('div');
+      const colors = {
+        cyan: 'border-cyan-400/50 text-cyan-300',
+        violet: 'border-violet-400/50 text-violet-300',
+        emerald: 'border-emerald-400/50 text-emerald-300',
+        rose: 'border-rose-400/50 text-rose-300',
+      };
+      el.className = `glass px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold font-display border pop-in flex items-center gap-3 ${colors[color] || colors.cyan}`;
+      const span = document.createElement('span');
+      span.textContent = msg;
+      el.appendChild(span);
+      if (action) {
+        const btn = document.createElement('button');
+        btn.textContent = action.label;
+        btn.className = 'px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold shrink-0 cursor-pointer';
+        btn.onclick = () => { action.onClick(); el.remove(); };
+        el.appendChild(btn);
+      }
+      document.getElementById('toast-container').appendChild(el);
+      const dur = action ? 7500 : 2500;
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, dur);
+    }
+
+    function fireConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const pieces = Array.from({ length: 75 }, () => ({
+        x: canvas.width / 2 + (Math.random() - 0.5) * 160,
+        y: canvas.height * 0.3,
+        vx: (Math.random() - 0.5) * 11,
+        vy: Math.random() * -10 - 3,
+        size: Math.random() * 7 + 4,
+        color: ['#22d3ee', '#a855f7', '#10b981', '#f59e0b', '#f43f5e'][Math.floor(Math.random() * 5)],
+        rot: Math.random() * 360,
+        vrot: (Math.random() - 0.5) * 12,
+      }));
+      let frame = 0;
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.28; p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot * Math.PI / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+        if (++frame < 110) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function flagHtml(c, cls = 'w-12 h-8 rounded-md object-cover shadow') {
+      return `<span class="inline-flex items-center justify-center shrink-0">
+        <img src="https://flagcdn.com/w160/${c.code}.png" alt="${c.name}" class="${cls}"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='inline';" />
+        <span style="display:none" class="text-2xl leading-none">${c.emoji}</span>
+      </span>`;
+    }
+
+    /* =====================================================================
+       5. NAVIGATION, THEME & DASHBOARD
+       ===================================================================== */
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.className = `nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition ${active ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 shadow' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`;
+      });
+      document.querySelectorAll('.mob-nav-btn').forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.className = `mob-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold transition ${active ? 'text-cyan-400 bg-cyan-500/10' : 'text-[var(--text-muted)]'}`;
+      });
+
+      if (tab === 'start') updateHeaderAndDash();
+      if (tab === 'lernen') switchLearnSub(currentLearnSub);
+      if (tab === 'statistik') renderStats();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchLearnSub(sub) {
+      currentLearnSub = sub;
+      document.querySelectorAll('.learn-sub-pane').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`learn-sub-${sub}`).classList.remove('hidden');
+      document.querySelectorAll('.learn-sub-btn').forEach(b => {
+        const active = b.dataset.sub === sub;
+        b.className = `learn-sub-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${active ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'text-[var(--text-muted)] hover:text-[var(--text)] border border-transparent'}`;
+      });
+      const scopeList = getActiveCountries();
+      document.getElementById('learn-active-scope').textContent = `${REGIONS[activeRegion].label} (${scopeList.length})`;
+
+      if (sub === 'karte') initEuropeMap('learn-map', onLearnMapClick);
+      if (sub === 'karten') initFlashcards();
+      if (sub === 'liste') renderCountryList();
+    }
+
+    function toggleSound() {
+      state.soundOn = !state.soundOn;
+      saveState();
+      applySettingsUI();
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applySettingsUI();
+      if (learnMapReady) colorizeMap('learn-map');
+    }
+
+    function toggleEurasia(checked) {
+      state.includeEurasia = checked;
+      if (!checked && activeRegion === 'eurasien') activeRegion = 'all';
+      saveState();
+      renderRegionPills();
+      updateHeaderAndDash();
+      updateArenaScopeDropdown();
+      if (learnMapReady) colorizeMap('learn-map');
+    }
+
+    function applySettingsUI() {
+      const isDark = state.theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.getElementById('meta-theme-color').setAttribute('content', isDark ? '#0b0f1e' : '#f1f5f9');
+      document.getElementById('btn-sound').textContent = state.soundOn ? '🔊' : '🔇';
+      document.getElementById('btn-theme').textContent = isDark ? '🌙' : '☀️';
+      document.getElementById('toggle-eurasia').checked = state.includeEurasia;
+    }
+
+    function renderRegionPills() {
+      const container = document.getElementById('dash-region-pills');
+      const keys = ['all', 'west', 'nord', 'sued', 'zwerg', 'ost', 'balkan'];
+      if (state.includeEurasia) keys.push('eurasien');
+      container.innerHTML = keys.map(k => {
+        const active = activeRegion === k;
+        const count = getActiveCountries(k).length;
+        return `<button onclick="setRegion('${k}')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition border ${active ? 'bg-cyan-500/20 text-cyan-400 border-cyan-400/50' : 'bg-slate-500/10 text-[var(--text-muted)] border-[var(--border)] hover:border-slate-400/40'}">
+          ${REGIONS[k].label} <span class="opacity-70">(${count})</span>
+        </button>`;
+      }).join('');
+    }
+
+    function setRegion(k) {
+      activeRegion = k;
+      renderRegionPills();
+      updateHeaderAndDash();
+    }
+
+    function updateArenaScopeDropdown() {
+      const sel = document.getElementById('arena-scope');
+      const hasEu = sel.querySelector('option[value="eurasien"]');
+      if (state.includeEurasia && !hasEu) {
+        const opt = document.createElement('option');
+        opt.value = 'eurasien';
+        opt.textContent = 'Eurasien (+5)';
+        sel.appendChild(opt);
+      } else if (!state.includeEurasia && hasEu) {
+        hasEu.remove();
+      }
+    }
+
+    function updateHeaderAndDash() {
+      // Show/hide empty-state import welcome banner
+      const showBanner = !hasAnyStats(state) && !state.dismissedImportBanner;
+      document.getElementById('empty-import-banner').classList.toggle('hidden', !showBanner);
+
+      const info = getLevelInfo(state.xp);
+      document.getElementById('hdr-xp').textContent = state.xp;
+      document.getElementById('hdr-streak').textContent = state.dailyStreak;
+      document.getElementById('dash-level-badge').textContent = `LVL ${info.current.lvl}`;
+      document.getElementById('dash-level-title').textContent = info.current.title;
+      document.getElementById('dash-xp-text').textContent = info.next ? `${state.xp - info.current.xp} / ${info.next.xp - info.current.xp} XP` : `${state.xp} XP (MAX)`;
+      document.getElementById('dash-xp-next').textContent = info.next ? `bis Level ${info.next.lvl}` : 'Höchstes Level!';
+      document.getElementById('dash-xp-bar').style.width = `${info.pct}%`;
+
+      const pool = COUNTRIES.filter(c => c.core || state.includeEurasia);
+      const mastered = pool.filter(c => getP(c.id).box >= 5).length;
+      const pct = Math.round((mastered / pool.length) * 100);
+      const circ = 263.89;
+      document.getElementById('dash-mastery-ring').style.strokeDashoffset = circ - (circ * pct / 100);
+      document.getElementById('dash-mastered-count').textContent = `${mastered}/${pool.length}`;
+      document.getElementById('dash-streak').textContent = `${state.dailyStreak} ${state.dailyStreak === 1 ? 'Tag' : 'Tage'}`;
+      const acc = state.totalAttempts ? Math.round((state.totalCorrect / state.totalAttempts) * 100) : 0;
+      document.getElementById('dash-accuracy').textContent = `${acc}%`;
+
+      const baustellen = pool.filter(isBaustelle).sort((a, b) => computeStruggleScore(b) - computeStruggleScore(a));
+      document.getElementById('dash-struggle-count').textContent = baustellen.length;
+      document.getElementById('cta-baustellen-num').textContent = baustellen.length;
+
+      const listEl = document.getElementById('dash-baustellen-list');
+      if (baustellen.length === 0) {
+        listEl.innerHTML = `<div class="col-span-full glass rounded-2xl p-5 text-center text-sm text-[var(--text-muted)]">
+          Noch keine Baustellen markiert! Starte eine Runde im <strong>Smart-Training</strong> — schwierige Länder landen automatisch hier.
+        </div>`;
+      } else {
+        listEl.innerHTML = baustellen.slice(0, 6).map(c => {
+          const p = getP(c.id);
+          const errRate = Math.round((p.wrong / Math.max(1, p.attempts)) * 100);
+          return `<button onclick="openCountryModal('${c.id}')" class="glass rounded-2xl p-3.5 flex items-center gap-3 text-left border-rose-500/25 hover:border-rose-400/60 transition">
+            ${flagHtml(c, 'w-11 h-7 rounded object-cover shadow')}
+            <div class="min-w-0 flex-1">
+              <div class="font-display font-bold text-sm truncate">${c.name}</div>
+              <div class="text-xs text-[var(--text-muted)] truncate">${c.capital}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg bg-rose-500/15 text-rose-400 text-[11px] font-bold">🔥 ${errRate}%</span>
+          </button>`;
+        }).join('');
+      }
+    }
+
+    /* =====================================================================
+       6. INTERACTIVE EUROPE MAP (D3 + TOPOJSON)
+       ===================================================================== */
+    let worldAtlasData = null;
+    let mapInstances = {};
+    let learnMapReady = false;
+
+    async function loadWorldAtlas() {
+      if (worldAtlasData) return worldAtlasData;
+      const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+      if (!res.ok) throw new Error('CDN Error');
+      worldAtlasData = await res.json();
+      return worldAtlasData;
+    }
+
+    async function initEuropeMap(containerId, onSelectCountry) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      if (mapInstances[containerId]) { colorizeMap(containerId); return; }
+
+      try {
+        const topology = await loadWorldAtlas();
+        container.innerHTML = '';
+        const width = container.clientWidth || 720;
+        const height = container.clientHeight || 460;
+
+        const svg = d3.select(container).append('svg')
+          .attr('viewBox', `0 0 ${width} ${height}`)
+          .attr('preserveAspectRatio', 'xMidYMid meet');
+
+        const g = svg.append('g');
+        const projection = d3.geoAzimuthalEqualArea().center([16, 52]).scale(width * 1.15).translate([width / 2, height / 2]);
+        const path = d3.geoPath().projection(projection);
+        const geojson = topojson.feature(topology, topology.objects.countries);
+        const tooltip = document.getElementById('map-tooltip');
+
+        g.selectAll('path.country-path')
+          .data(geojson.features).enter().append('path')
+          .attr('class', 'country-path')
+          .attr('d', path)
+          .attr('data-id', d => String(d.id).padStart(3, '0'))
+          .on('mousemove', (event, d) => {
+            const c = COUNTRY_BY_ID[String(d.id).padStart(3, '0')];
+            if (!c || (!c.core && !state.includeEurasia)) { tooltip.classList.add('hidden'); return; }
+            tooltip.innerHTML = containerId === 'arena-map'
+              ? `${c.emoji} Klicken zum Auswählen`
+              : `${c.emoji} <strong>${c.name}</strong> — <span class="text-cyan-400">${c.capital}</span>`;
+            tooltip.style.left = `${event.clientX + 14}px`;
+            tooltip.style.top = `${event.clientY - 10}px`;
+            tooltip.classList.remove('hidden');
+          })
+          .on('mouseleave', () => tooltip.classList.add('hidden'))
+          .on('click', (event, d) => {
+            const c = COUNTRY_BY_ID[String(d.id).padStart(3, '0')];
+            if (c && (c.core || state.includeEurasia)) { tooltip.classList.add('hidden'); onSelectCountry(c); }
+          });
+
+        const pins = COUNTRIES.filter(c => c.pin);
+        const pinGroups = g.selectAll('g.pin-marker')
+          .data(pins).enter().append('g')
+          .attr('class', 'pin-marker')
+          .attr('data-id', c => c.id)
+          .attr('transform', c => {
+            const pt = projection(c.coords);
+            return pt ? `translate(${pt[0]},${pt[1]})` : 'translate(-999,-999)';
+          })
+          .on('mousemove', (event, c) => {
+            tooltip.innerHTML = containerId === 'arena-map'
+              ? `${c.emoji} Pin anklicken`
+              : `${c.emoji} <strong>${c.name}</strong> — <span class="text-cyan-400">${c.capital}</span>`;
+            tooltip.style.left = `${event.clientX + 14}px`;
+            tooltip.style.top = `${event.clientY - 10}px`;
+            tooltip.classList.remove('hidden');
+          })
+          .on('mouseleave', () => tooltip.classList.add('hidden'))
+          .on('click', (event, c) => { event.stopPropagation(); tooltip.classList.add('hidden'); onSelectCountry(c); });
+
+        pinGroups.append('circle').attr('r', 11).attr('fill', 'transparent');
+        pinGroups.append('circle').attr('class', 'pin-dot').attr('r', 5);
+        pinGroups.append('text').attr('x', 7).attr('y', 3).attr('font-size', '8.5px').attr('font-weight', '700')
+          .attr('fill', 'currentColor').style('pointer-events', 'none').style('text-shadow', '0 1px 3px rgba(0,0,0,0.9)')
+          .text(c => c.code.toUpperCase());
+
+        const zoom = d3.zoom().scaleExtent([1, 8]).on('zoom', event => g.attr('transform', event.transform));
+        svg.call(zoom);
+        mapInstances[containerId] = { svg, g, zoom, projection };
+        if (containerId === 'learn-map') learnMapReady = true;
+        colorizeMap(containerId);
+      } catch (err) {
+        container.innerHTML = `<div class="p-6 text-center space-y-2">
+          <div class="text-2xl">🌐</div>
+          <div class="font-display font-bold">Karte offline nicht verfügbar</div>
+          <p class="text-xs text-[var(--text-muted)]">Nutze solange die <strong>Karteikarten</strong> oder <strong>Übersicht</strong>.</p>
+        </div>`;
+      }
+    }
+
+    function colorizeMap(containerId, neutralMode = false) {
+      const inst = mapInstances[containerId];
+      if (!inst) return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const bgFill = isDark ? '#0f172a' : '#e2e8f0';
+      const neutralFill = isDark ? '#253147' : '#cbd5e1';
+
+      inst.g.selectAll('path.country-path').attr('fill', function () {
+        const c = COUNTRY_BY_ID[d3.select(this).attr('data-id')];
+        if (!c || (!c.core && !state.includeEurasia)) return bgFill;
+        return neutralMode ? neutralFill : getMasteryColor(getMasteryStatus(c));
+      });
+      inst.g.selectAll('g.pin-marker circle.pin-dot').attr('fill', function () {
+        const c = COUNTRY_BY_ID[d3.select(this.parentNode).attr('data-id')];
+        if (!c) return '#64748b';
+        return neutralMode ? '#22d3ee' : getMasteryColor(getMasteryStatus(c));
+      });
+    }
+
+    function resetMapZoom(containerId) {
+      const inst = mapInstances[containerId];
+      if (inst) inst.svg.transition().duration(450).call(inst.zoom.transform, d3.zoomIdentity);
+    }
+
+    function onLearnMapClick(c) { openCountryModal(c.id); }
+
+    function onMapSearch(val) {
+      const q = val.trim().toLowerCase();
+      const inst = mapInstances['learn-map'];
+      if (!inst) return;
+      inst.g.selectAll('path.country-path').style('opacity', function () {
+        if (!q) return 1;
+        const c = COUNTRY_BY_ID[d3.select(this).attr('data-id')];
+        return c && (c.name.toLowerCase().includes(q) || c.capital.toLowerCase().includes(q)) ? 1 : 0.25;
+      });
+      inst.g.selectAll('g.pin-marker').style('opacity', function () {
+        if (!q) return 1;
+        const c = COUNTRY_BY_ID[d3.select(this).attr('data-id')];
+        return c && (c.name.toLowerCase().includes(q) || c.capital.toLowerCase().includes(q)) ? 1 : 0.2;
+      });
+    }
+
+    /* =====================================================================
+       7. COUNTRY DETAIL MODAL (WITH PERSONAL MNEMONIC)
+       ===================================================================== */
+    function openCountryModal(id) {
+      const c = COUNTRY_BY_ID[id];
+      if (!c) return;
+      const p = getP(c.id);
+      const status = getMasteryStatus(c);
+      const labels = { neu:'Neu (Box 0)', baustelle:'🔥 Baustelle', learning:`Am Üben (Box ${p.box})`, good:`Gut (Box ${p.box})`, mastered:'✅ Gemeistert (Box 5)' };
+      document.getElementById('country-modal-body').innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            ${flagHtml(c, 'w-14 h-9 rounded-lg object-cover shadow')}
+            <div>
+              <h3 class="font-display font-bold text-xl leading-tight">${c.name}</h3>
+              <div class="text-sm font-bold text-cyan-400">${c.capital}${c.alts.length ? ` <span class="text-xs text-[var(--text-muted)] font-normal">(${c.alts.join(', ')})</span>` : ''}</div>
+            </div>
+          </div>
+          <button onclick="closeCountryModal()" class="w-8 h-8 rounded-xl bg-slate-500/15 hover:bg-slate-500/25 flex items-center justify-center">✕</button>
+        </div>
+        <div class="flex items-center justify-between text-xs font-semibold">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-500/15 text-[var(--text-muted)]">${REGIONS[c.region].label}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-500/15">${labels[status]}</span>
+          <button onclick="speakText('${c.name}, Hauptstadt ${c.capital}')" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25">🔊 Anhören</button>
+        </div>
+        <div class="flex gap-1.5">
+          ${[0,1,2,3,4,5].map(b => `<div class="h-2 flex-1 rounded-full ${b <= p.box && p.attempts > 0 ? 'bg-gradient-to-r from-cyan-400 to-emerald-400' : 'bg-slate-500/20'}"></div>`).join('')}
+        </div>
+        <div class="p-3.5 rounded-2xl bg-violet-500/10 border border-violet-500/25 text-sm space-y-1">
+          <div class="text-xs font-bold text-violet-400 uppercase tracking-wider">🧠 Eselsbrücke</div>
+          <div>${c.mnemonic}</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs space-y-1">
+          <div class="font-bold text-amber-400">⚡ Fakt / Stolperfalle</div>
+          <div>${c.fact}</div>
+        </div>
+        <div class="space-y-1.5">
+          <label class="text-xs font-bold text-[var(--text-muted)]">✍️ Deine eigene Eselsbrücke (im Backup enthalten)</label>
+          <textarea id="custom-mnem-input" rows="2" placeholder="Erfinde dein eigenes lustiges Bild oder deinen Merksatz…"
+            class="w-full p-2.5 rounded-xl bg-slate-500/10 border border-[var(--border)] text-xs focus:outline-none focus:border-cyan-400">${p.customNote || ''}</textarea>
+          <button onclick="saveCustomMnemonic('${c.id}')" class="w-full py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-400 text-xs font-bold transition">
+            Notiz speichern
+          </button>
+        </div>
+      `;
+      const modal = document.getElementById('country-modal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+
+    function saveCustomMnemonic(id) {
+      const val = document.getElementById('custom-mnem-input').value.trim();
+      getP(id).customNote = val;
+      if (val) unlockAchievement('custom_mnem');
+      saveState();
+      updateHeaderAndDash();
+      showToast('💾 Eigene Eselsbrücke gespeichert!', 'emerald');
+      closeCountryModal();
+    }
+
+    function closeCountryModal() {
+      const m = document.getElementById('country-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    /* =====================================================================
+       8. 3D FLASHCARDS & OVERVIEW LIST
+       ===================================================================== */
+    let fcDeck = [], fcIndex = 0, fcDir = 'c2cap', fcFlipped = false, fcOnlyBaust = false;
+
+    function initFlashcards() {
+      let pool = getActiveCountries();
+      if (fcOnlyBaust) {
+        const b = pool.filter(isBaustelle);
+        if (b.length) pool = b;
+        else { showToast('Keine Baustellen im aktuellen Bereich!', 'cyan'); fcOnlyBaust = false; }
+      }
+      fcDeck = pool.slice().sort((a, b) => computeStruggleScore(b) - computeStruggleScore(a));
+      fcIndex = 0;
+      document.getElementById('fc-only-baust').className = `px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${fcOnlyBaust ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-slate-500/10 text-[var(--text-muted)] border-[var(--border)]'}`;
+      renderFlashcard();
+    }
+
+    function toggleFCBaustellen() { fcOnlyBaust = !fcOnlyBaust; initFlashcards(); }
+    function shuffleFlashcards() { fcDeck.sort(() => Math.random() - 0.5); fcIndex = 0; renderFlashcard(); }
+
+    function setFlashcardDir(dir) {
+      fcDir = dir;
+      document.getElementById('fc-dir-c2cap').className = `px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${dir === 'c2cap' ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' : 'bg-slate-500/10 text-[var(--text-muted)] border-[var(--border)]'}`;
+      document.getElementById('fc-dir-cap2c').className = `px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${dir === 'cap2c' ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' : 'bg-slate-500/10 text-[var(--text-muted)] border-[var(--border)]'}`;
+      renderFlashcard();
+    }
+
+    function currentFC() { return fcDeck[fcIndex] || COUNTRIES[0]; }
+
+    function renderFlashcard() {
+      const c = currentFC();
+      const p = getP(c.id);
+      fcFlipped = false;
+      document.getElementById('fc-inner').classList.remove('is-flipped');
+      document.getElementById('fc-counter').textContent = `${fcIndex + 1} / ${fcDeck.length}`;
+      document.getElementById('fc-region-badge').textContent = REGIONS[c.region].label;
+      document.getElementById('fc-status-badge').textContent = isBaustelle(c) ? '🔥 Baustelle' : `Box ${p.box}`;
+
+      if (fcDir === 'c2cap') {
+        document.getElementById('fc-front-visual').innerHTML = flagHtml(c, 'w-20 h-14 rounded-xl object-cover shadow-lg');
+        document.getElementById('fc-front-text').textContent = c.name;
+        document.getElementById('fc-front-sub').textContent = 'Wie heißt die Hauptstadt?';
+        document.getElementById('fc-back-answer').textContent = c.capital;
+        document.getElementById('fc-back-sub').textContent = c.alts.length ? `${c.name} (auch: ${c.alts.join(', ')})` : c.name;
+      } else {
+        document.getElementById('fc-front-visual').innerHTML = `<div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500/25 to-cyan-500/25 border border-violet-400/30 flex items-center justify-center text-3xl">🏛️</div>`;
+        document.getElementById('fc-front-text').textContent = c.capital;
+        document.getElementById('fc-front-sub').textContent = 'Zu welchem Land gehört diese Hauptstadt?';
+        document.getElementById('fc-back-answer').textContent = `${c.emoji} ${c.name}`;
+        document.getElementById('fc-back-sub').textContent = c.capital;
+      }
+      document.getElementById('fc-back-mnemonic').innerHTML = p.customNote
+        ? `${c.mnemonic}<br><span class="text-cyan-400 font-semibold">Deine Notiz:</span> ${p.customNote}`
+        : c.mnemonic;
+      document.getElementById('fc-back-fact').textContent = c.fact;
+    }
+
+    function flipFlashcard() {
+      fcFlipped = !fcFlipped;
+      document.getElementById('fc-inner').classList.toggle('is-flipped', fcFlipped);
+    }
+
+    function speakCurrentFC() {
+      const c = currentFC();
+      speakText(fcDir === 'c2cap' ? c.name : c.capital);
+    }
+
+    function rateFlashcard(rating) {
+      const c = currentFC();
+      if (rating === 'again') { playSound('wrong'); recordAnswer(c.id, false); }
+      else { if (rating === 'good') playSound('correct'); recordAnswer(c.id, true); }
+      fcIndex = (fcIndex + 1) % fcDeck.length;
+      renderFlashcard();
+    }
+
+    function renderCountryList() {
+      const q = (document.getElementById('list-search').value || '').trim().toLowerCase();
+      const filter = document.getElementById('list-status-filter').value;
+      const list = getActiveCountries().filter(c => {
+        const st = getMasteryStatus(c);
+        if (filter === 'baustelle' && st !== 'baustelle') return false;
+        if (filter === 'neu' && st !== 'neu') return false;
+        if (filter === 'learning' && st !== 'learning' && st !== 'good') return false;
+        if (filter === 'mastered' && st !== 'mastered') return false;
+        if (q && !c.name.toLowerCase().includes(q) && !c.capital.toLowerCase().includes(q) && !c.mnemonic.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById('country-list-grid').innerHTML = list.map(c => {
+        const p = getP(c.id);
+        const st = getMasteryStatus(c);
+        const badge = st === 'baustelle' ? '<span class="text-rose-400">🔥</span>' : st === 'mastered' ? '<span class="text-emerald-400">✅</span>' : `<span class="text-[var(--text-muted)]">Box ${p.box}</span>`;
+        return `<button onclick="openCountryModal('${c.id}')" class="glass rounded-2xl p-3.5 text-left hover:border-cyan-400/50 transition flex items-start gap-3">
+          ${flagHtml(c, 'w-11 h-7 rounded object-cover shadow mt-0.5')}
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display font-bold text-sm truncate">${c.name}</span>
+              <span class="text-[11px] font-bold shrink-0">${badge}</span>
+            </div>
+            <div class="text-xs font-semibold text-cyan-400">${c.capital}</div>
+            <div class="text-[11px] text-[var(--text-muted)] line-clamp-1">${c.mnemonic.replace(/<[^>]+>/g, '')}</div>
+          </div>
+        </button>`;
+      }).join('');
+    }
+
+    /* =====================================================================
+       9. ARENA: 5 QUIZ MODES
+       ===================================================================== */
+    let selectedMode = 'mc', quiz = null, blitzTimer = null;
+
+    function selectMode(mode) {
+      selectedMode = mode;
+      document.querySelectorAll('.mode-card').forEach(el => {
+        const active = el.dataset.mode === mode;
+        el.className = `mode-card text-left p-4 rounded-2xl border transition ${active ? 'bg-cyan-500/15 border-cyan-400/70 shadow-lg shadow-cyan-500/10' : 'bg-slate-500/5 border-[var(--border)] hover:border-slate-400/40'}`;
+      });
+    }
+
+    function quickStartQuiz(scope) {
+      switchTab('arena');
+      document.getElementById('arena-scope').value = scope;
+      selectMode('mc');
+      startArena();
+    }
+
+    function buildWeightedDeck(pool, length) {
+      const target = length === 'all' ? pool.length : Math.min(pool.length, parseInt(length, 10));
+      const remaining = pool.slice();
+      const result = [];
+      for (let i = 0; i < target && remaining.length > 0; i++) {
+        const weights = remaining.map(computeStruggleScore);
+        const total = weights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * total, pickIdx = 0;
+        for (let j = 0; j < weights.length; j++) {
+          r -= weights[j];
+          if (r <= 0) { pickIdx = j; break; }
+        }
+        result.push(remaining.splice(pickIdx, 1)[0]);
+      }
+      return result;
+    }
+
+    function startArena(overrideDeck = null) {
+      clearInterval(blitzTimer);
+      const scope = document.getElementById('arena-scope').value;
+      const dir = document.getElementById('arena-dir').value;
+      const len = document.getElementById('arena-len').value;
+
+      let pool = overrideDeck ? overrideDeck
+        : scope === 'smart' ? COUNTRIES.filter(c => c.core || state.includeEurasia)
+        : scope === 'baustellen' ? COUNTRIES.filter(c => (c.core || state.includeEurasia) && isBaustelle(c))
+        : COUNTRIES.filter(c => c.region === scope && (c.core || state.includeEurasia));
+
+      if (pool.length === 0) {
+        showToast('Keine Baustellen — wir starten Smart-Mix!', 'cyan');
+        pool = COUNTRIES.filter(c => c.core || state.includeEurasia);
+      }
+
+      const deck = overrideDeck || buildWeightedDeck(pool, selectedMode === 'blitz' ? 'all' : selectedMode === 'match' ? 6 : len);
+
+      quiz = {
+        mode: selectedMode, dir, deck, idx: 0, score: 0, combo: 0, mistakes: [], answered: false,
+        startTime: Date.now(), timeLeft: 60, hintLevel: 0, matchSelected: null, matchedIds: [],
+      };
+
+      document.getElementById('arena-setup').classList.add('hidden');
+      document.getElementById('arena-summary').classList.add('hidden');
+      document.getElementById('arena-play').classList.remove('hidden');
+
+      const timerEl = document.getElementById('hud-timer');
+      if (quiz.mode === 'blitz') {
+        timerEl.classList.remove('hidden');
+        timerEl.textContent = `${quiz.timeLeft}s`;
+        blitzTimer = setInterval(() => {
+          quiz.timeLeft--;
+          timerEl.textContent = `${quiz.timeLeft}s`;
+          if (quiz.timeLeft <= 0) { clearInterval(blitzTimer); finishArena(); }
+        }, 1000);
+      } else {
+        timerEl.classList.add('hidden');
+      }
+
+      renderArenaQuestion();
+    }
+
+    function quitArena() {
+      clearInterval(blitzTimer);
+      quiz = null;
+      document.getElementById('arena-play').classList.add('hidden');
+      document.getElementById('arena-summary').classList.add('hidden');
+      document.getElementById('arena-setup').classList.remove('hidden');
+    }
+
+    function updateHUD() {
+      const total = quiz.mode === 'blitz' ? '∞' : quiz.deck.length;
+      document.getElementById('hud-progress-label').textContent = quiz.mode === 'match'
+        ? `Paare: ${quiz.matchedIds.length} / ${quiz.deck.length}`
+        : `Frage ${Math.min(quiz.idx + 1, quiz.deck.length)} / ${total}`;
+      const pct = quiz.mode === 'blitz' ? ((60 - quiz.timeLeft) / 60) * 100
+        : quiz.mode === 'match' ? (quiz.matchedIds.length / quiz.deck.length) * 100
+        : (quiz.idx / quiz.deck.length) * 100;
+      document.getElementById('hud-progress-bar').style.width = `${Math.min(100, pct)}%`;
+      document.getElementById('hud-score').textContent = quiz.score;
+      const comboEl = document.getElementById('hud-combo');
+      comboEl.classList.toggle('hidden', quiz.combo < 2);
+      if (quiz.combo >= 2) comboEl.textContent = `🔥 ${quiz.combo}x Combo`;
+    }
+
+    function renderArenaQuestion() {
+      updateHUD();
+      const stage = document.getElementById('arena-stage');
+      if (quiz.idx >= quiz.deck.length) {
+        if (quiz.mode === 'blitz') {
+          quiz.deck = buildWeightedDeck(COUNTRIES.filter(c => c.core || state.includeEurasia), 'all');
+          quiz.idx = 0;
+        } else { finishArena(); return; }
+      }
+      quiz.answered = false; quiz.hintLevel = 0;
+      quiz.currentDir = quiz.dir === 'mixed' ? (Math.random() < 0.5 ? 'c2cap' : 'cap2c') : quiz.dir;
+      const c = quiz.deck[quiz.idx];
+      if (quiz.mode === 'mc' || quiz.mode === 'blitz') renderMC(stage, c);
+      else if (quiz.mode === 'type') renderType(stage, c);
+      else if (quiz.mode === 'map') renderMapQuiz(stage, c);
+      else if (quiz.mode === 'match') renderMatchMode(stage);
+    }
+
+    function pickDistractors(target, count = 3) {
+      const picks = [];
+      (target.confusers || []).map(id => COUNTRY_BY_ID[id]).filter(Boolean).sort(() => Math.random() - 0.5).forEach(cf => {
+        if (picks.length < count && cf.id !== target.id && !picks.some(p => p.id === cf.id)) picks.push(cf);
+      });
+      COUNTRIES.filter(x => x.id !== target.id && x.region === target.region).sort(() => Math.random() - 0.5).forEach(sr => {
+        if (picks.length < count && !picks.some(p => p.id === sr.id)) picks.push(sr);
+      });
+      return picks;
+    }
+
+    function renderMC(stage, c) {
+      const options = [c, ...pickDistractors(c, 3)].sort(() => Math.random() - 0.5);
+      const isC2Cap = quiz.currentDir === 'c2cap';
+      stage.innerHTML = `
+        <div class="space-y-5">
+          <div class="text-center space-y-3">
+            ${isC2Cap ? flagHtml(c, 'w-20 h-14 rounded-xl object-cover shadow-lg mx-auto') : '<div class="text-4xl">🏛️</div>'}
+            <div class="text-xs font-bold uppercase tracking-widest text-cyan-400">${isC2Cap ? 'Wie heißt die Hauptstadt?' : 'Welches Land ist das?'}</div>
+            <h3 class="font-display font-bold text-3xl sm:text-4xl">${isC2Cap ? c.name : c.capital}</h3>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${options.map((opt, i) => `
+              <button onclick="answerMC('${opt.id}', this)" data-id="${opt.id}"
+                class="mc-opt p-4 rounded-2xl bg-slate-500/10 hover:bg-slate-500/20 border border-[var(--border)] text-left font-display font-bold text-base transition flex items-center gap-3">
+                <span class="w-7 h-7 rounded-lg bg-slate-500/20 text-xs flex items-center justify-center shrink-0">${i + 1}</span>
+                <span>${isC2Cap ? opt.capital : `${opt.emoji} ${opt.name}`}</span>
+              </button>`).join('')}
+          </div>
+          <button onclick="showMCHint()" class="text-xs font-semibold text-amber-400 hover:underline">💡 Tipp anzeigen</button>
+          <div id="feedback-box" class="hidden"></div>
+        </div>`;
+    }
+
+    function showMCHint() {
+      const c = quiz.deck[quiz.idx];
+      const box = document.getElementById('feedback-box');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs"><strong class="text-amber-400">💡 Tipp:</strong> Region <em>${REGIONS[c.region].label}</em> • ${c.mnemonic}</div>`;
+    }
+
+    function answerMC(pickedId, btnEl) {
+      if (quiz.answered) return;
+      quiz.answered = true;
+      const c = quiz.deck[quiz.idx];
+      const ok = pickedId === c.id;
+      document.querySelectorAll('.mc-opt').forEach(b => {
+        b.disabled = true;
+        if (b.dataset.id === c.id) b.classList.add('!bg-emerald-500/25', '!border-emerald-400', 'text-emerald-300');
+        else if (b === btnEl && !ok) b.classList.add('!bg-rose-500/25', '!border-rose-400', 'text-rose-300');
+      });
+      handleQuizResult(c, ok);
+      if (quiz.mode === 'blitz') setTimeout(() => { quiz.idx++; renderArenaQuestion(); }, ok ? 380 : 1200);
+    }
+
+    function normalizeText(str) {
+      return str.toLowerCase().replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    }
+
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++)
+        for (let j = 1; j <= n; j++)
+          dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+      return dp[m][n];
+    }
+
+    function renderType(stage, c) {
+      const isC2Cap = quiz.currentDir === 'c2cap';
+      stage.innerHTML = `
+        <div class="space-y-5 max-w-md mx-auto text-center">
+          ${isC2Cap ? flagHtml(c, 'w-20 h-14 rounded-xl object-cover shadow-lg mx-auto') : '<div class="text-4xl">🏛️</div>'}
+          <div class="text-xs font-bold uppercase tracking-widest text-cyan-400">${isC2Cap ? 'Tippe die Hauptstadt' : 'Tippe das Land'}</div>
+          <h3 class="font-display font-bold text-3xl">${isC2Cap ? c.name : c.capital}</h3>
+          <form onsubmit="event.preventDefault(); submitTypeAnswer();" class="space-y-3">
+            <input id="type-input" type="text" autocomplete="off" autofocus placeholder="Antwort eingeben…"
+              class="w-full px-4 py-3.5 rounded-2xl bg-slate-500/10 border border-[var(--border)] text-center font-display font-bold text-lg focus:outline-none focus:border-cyan-400" />
+            <div class="flex gap-2">
+              <button type="button" onclick="showTypeHint()" class="px-4 py-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold text-sm">💡 Tipp</button>
+              <button type="submit" id="type-submit-btn" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-display font-bold text-sm">Prüfen ↵</button>
+            </div>
+          </form>
+          <div id="feedback-box" class="hidden text-left"></div>
+        </div>`;
+      setTimeout(() => { const inp = document.getElementById('type-input'); if (inp) inp.focus(); }, 60);
+    }
+
+    function showTypeHint() {
+      const c = quiz.deck[quiz.idx];
+      const target = quiz.currentDir === 'c2cap' ? c.capital : c.name;
+      quiz.hintLevel++;
+      const box = document.getElementById('feedback-box');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs"><strong class="text-amber-400">💡 Tipp:</strong> Beginnt mit <strong>„${target.slice(0, Math.min(target.length, quiz.hintLevel))}…“</strong> • ${c.mnemonic}</div>`;
+    }
+
+    function submitTypeAnswer() {
+      if (quiz.answered) { nextQuestion(); return; }
+      const raw = (document.getElementById('type-input').value || '').trim();
+      if (!raw) return;
+      const c = quiz.deck[quiz.idx];
+      const accepted = quiz.currentDir === 'c2cap' ? [c.capital, ...(c.alts || [])] : [c.name];
+      const normUser = normalizeText(raw);
+      let ok = accepted.some(a => normalizeText(a) === normUser);
+      let almost = false;
+      if (!ok) {
+        almost = accepted.some(a => normalizeText(a).length >= 4 && levenshtein(normUser, normalizeText(a)) <= 1);
+        if (almost) ok = true;
+      }
+      quiz.answered = true;
+      handleQuizResult(c, ok, almost);
+      const btn = document.getElementById('type-submit-btn');
+      if (btn) btn.textContent = 'Weiter ↵';
+    }
+
+    function renderMapQuiz(stage, c) {
+      stage.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              ${flagHtml(c, 'w-12 h-8 rounded-lg object-cover shadow')}
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Wo liegt dieses Land?</div>
+                <div class="font-display font-bold text-xl">${c.name} <span class="text-sm text-[var(--text-muted)]">(${c.capital})</span></div>
+              </div>
+            </div>
+            <button onclick="resetMapZoom('arena-map')" class="px-2.5 py-1 rounded-lg bg-slate-500/15 text-xs font-semibold">↺ Zoom</button>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950/40 border border-[var(--border)] h-[360px] sm:h-[420px] map-container" id="arena-map">
+            <div class="absolute inset-0 flex items-center justify-center text-sm text-[var(--text-muted)]">Lade Karte…</div>
+          </div>
+          <div id="feedback-box" class="hidden"></div>
+        </div>`;
+      delete mapInstances['arena-map'];
+      initEuropeMap('arena-map', onArenaMapClick).then(() => colorizeMap('arena-map', true));
+    }
+
+    function onArenaMapClick(clicked) {
+      if (quiz.answered) return;
+      quiz.answered = true;
+      const target = quiz.deck[quiz.idx];
+      const ok = clicked.id === target.id;
+      const inst = mapInstances['arena-map'];
+      if (inst) {
+        inst.g.selectAll('path.country-path').attr('fill', function () {
+          const id = d3.select(this).attr('data-id');
+          if (id === target.id) return '#10b981';
+          if (id === clicked.id && !ok) return '#f43f5e';
+          return document.documentElement.classList.contains('dark') ? '#253147' : '#cbd5e1';
+        });
+        const pt = inst.projection(target.coords);
+        if (pt) {
+          inst.g.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', 8)
+            .attr('fill', 'none').attr('stroke', '#10b981').attr('stroke-width', 2.5).attr('class', 'pulse-ring');
+        }
+      }
+      handleQuizResult(target, ok);
+    }
+
+    function renderMatchMode(stage) {
+      const left = quiz.deck.slice().sort(() => Math.random() - 0.5);
+      const right = quiz.deck.slice().sort(() => Math.random() - 0.5);
+      stage.innerHTML = `
+        <div class="space-y-4">
+          <div class="text-center text-xs font-bold uppercase tracking-widest text-cyan-400">Verbinde Land & Hauptstadt</div>
+          <div class="grid grid-cols-2 gap-3 sm:gap-5">
+            <div class="space-y-2">
+              ${left.map(c => `<button onclick="clickMatch('c','${c.id}',this)"
+                class="match-btn w-full p-3 rounded-2xl bg-slate-500/10 border border-[var(--border)] font-display font-bold text-xs sm:text-sm flex items-center gap-2 transition hover:border-cyan-400/50">
+                ${flagHtml(c, 'w-7 h-5 rounded object-cover')}<span class="truncate">${c.name}</span>
+              </button>`).join('')}
+            </div>
+            <div class="space-y-2">
+              ${right.map(c => `<button onclick="clickMatch('cap','${c.id}',this)"
+                class="match-btn w-full p-3 rounded-2xl bg-slate-500/10 border border-[var(--border)] font-display font-bold text-xs sm:text-sm text-left transition hover:border-violet-400/50">
+                ${c.capital}
+              </button>`).join('')}
+            </div>
+          </div>
+          <div id="match-msg" class="text-center text-xs text-[var(--text-muted)] h-5"></div>
+        </div>`;
+    }
+
+    function clickMatch(side, id, el) {
+      if (quiz.matchedIds.includes(id)) return;
+      if (!quiz.matchSelected) {
+        quiz.matchSelected = { side, id, el };
+        el.classList.add('!border-cyan-400', '!bg-cyan-500/20');
+        return;
+      }
+      if (quiz.matchSelected.side === side) {
+        quiz.matchSelected.el.classList.remove('!border-cyan-400', '!bg-cyan-500/20');
+        quiz.matchSelected = { side, id, el };
+        el.classList.add('!border-cyan-400', '!bg-cyan-500/20');
+        return;
+      }
+      const prev = quiz.matchSelected;
+      quiz.matchSelected = null;
+      if (prev.id === id) {
+        playSound('correct');
+        quiz.matchedIds.push(id);
+        quiz.score++; quiz.combo++;
+        recordAnswer(id, true);
+        [prev.el, el].forEach(b => {
+          b.classList.remove('!border-cyan-400', '!bg-cyan-500/20');
+          b.classList.add('!bg-emerald-500/20', '!border-emerald-400', 'opacity-50', 'pointer-events-none');
+        });
+        updateHUD();
+        if (quiz.matchedIds.length === quiz.deck.length) setTimeout(finishArena, 400);
+      } else {
+        playSound('wrong');
+        quiz.combo = 0;
+        const wrongC = COUNTRY_BY_ID[prev.side === 'c' ? prev.id : id];
+        recordAnswer(wrongC.id, false);
+        if (!quiz.mistakes.some(m => m.id === wrongC.id)) quiz.mistakes.push(wrongC);
+        [prev.el, el].forEach(b => {
+          b.classList.remove('!border-cyan-400', '!bg-cyan-500/20');
+          b.classList.add('!border-rose-500', '!bg-rose-500/20');
+          setTimeout(() => b.classList.remove('!border-rose-500', '!bg-rose-500/20'), 450);
+        });
+        document.getElementById('match-msg').innerHTML = `<span class="text-rose-400 font-semibold">Nicht ganz! ${wrongC.name} → ${wrongC.capital}</span>`;
+        updateHUD();
+      }
+    }
+
+    function handleQuizResult(c, ok, almost = false) {
+      recordAnswer(c.id, ok);
+      if (ok) {
+        playSound('correct');
+        quiz.score++; quiz.combo++;
+        if (quiz.combo > state.bestCombo) state.bestCombo = quiz.combo;
+        if (quiz.combo >= 10) unlockAchievement('combo_10');
+      } else {
+        playSound('wrong');
+        quiz.combo = 0;
+        if (!quiz.mistakes.some(m => m.id === c.id)) quiz.mistakes.push(c);
+      }
+      updateHUD();
+      const box = document.getElementById('feedback-box');
+      if (box) {
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div class="p-4 rounded-2xl border ${ok ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30'} space-y-2 pop-in">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-sm ${ok ? 'text-emerald-400' : 'text-rose-400'}">
+                ${ok ? (almost ? 'Fast perfekt — kleine Schreibweise beachten!' : 'Stark! Richtig!') : `Richtig wäre: ${c.name} → ${c.capital}`}
+              </div>
+              ${quiz.mode !== 'blitz' ? `<button onclick="nextQuestion()" class="px-4 py-1.5 rounded-xl bg-slate-500/20 hover:bg-slate-500/30 text-xs font-bold">Weiter →</button>` : ''}
+            </div>
+            <div class="text-xs"><strong>🧠 Eselsbrücke:</strong> ${c.mnemonic}</div>
+            <div class="text-[11px] text-[var(--text-muted)]">⚡ ${c.fact}</div>
+          </div>`;
+      }
+    }
+
+    function nextQuestion() { quiz.idx++; renderArenaQuestion(); }
+
+    function finishArena() {
+      clearInterval(blitzTimer);
+      state.roundsPlayed++;
+      unlockAchievement('first_win');
+      if (quiz.mode === 'type' && quiz.score >= Math.ceil(quiz.deck.length * 0.7)) unlockAchievement('type_pro');
+      if (quiz.mode === 'match') {
+        const secs = Math.round((Date.now() - quiz.startTime) / 1000);
+        if (!state.matchBestTime || secs < state.matchBestTime) state.matchBestTime = secs;
+      }
+      if (quiz.mode === 'blitz') {
+        if (quiz.score > state.blitzHighscore) { state.blitzHighscore = quiz.score; fireConfetti(); }
+        if (quiz.score >= 10) unlockAchievement('blitz_10');
+      }
+      saveState();
+
+      const total = quiz.mode === 'blitz' ? Math.max(quiz.score + quiz.mistakes.length, 1) : quiz.deck.length;
+      const acc = Math.round((quiz.score / total) * 100);
+      if (acc >= 80) fireConfetti();
+
+      document.getElementById('arena-play').classList.add('hidden');
+      const sum = document.getElementById('arena-summary');
+      sum.classList.remove('hidden');
+      sum.innerHTML = `
+        <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-5">
+          <div class="text-5xl">${acc >= 80 ? '🎉' : acc >= 50 ? '👍' : '💪'}</div>
+          <h2 class="font-display font-bold text-3xl">${quiz.mode === 'blitz' ? `${quiz.score} Punkte im 60s-Blitz!` : `${quiz.score} / ${total} richtig (${acc}%)`}</h2>
+          <p class="text-sm text-[var(--text-muted)]">${quiz.mistakes.length === 0 ? 'Fehlerfrei! Absoluter Wahnsinn!' : `Du hast ${quiz.mistakes.length} ${quiz.mistakes.length === 1 ? 'Baustelle' : 'Baustellen'} zum Wiederholen:`}</p>
+          ${quiz.mistakes.length > 0 ? `<div class="text-left space-y-2 max-w-lg mx-auto">
+            ${quiz.mistakes.map(m => `<div class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-start gap-3">
+              ${flagHtml(m, 'w-10 h-6 rounded object-cover mt-0.5')}
+              <div class="text-xs space-y-0.5"><div class="font-display font-bold text-sm">${m.name} → <span class="text-cyan-400">${m.capital}</span></div><div class="text-[var(--text-muted)]">${m.mnemonic}</div></div>
+            </div>`).join('')}
+          </div>` : ''}
+          <div class="flex flex-wrap justify-center gap-3 pt-2">
+            ${quiz.mistakes.length > 0 ? `<button onclick="startArena(quiz.mistakes.slice())" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-display font-bold text-sm">🔥 Fehler sofort wiederholen</button>` : ''}
+            <button onclick="quitArena()" class="px-6 py-3 rounded-2xl bg-slate-500/20 hover:bg-slate-500/30 font-display font-bold text-sm">Zurück zur Arena</button>
+          </div>
+        </div>`;
+    }
+
+    /* =====================================================================
+       10. STATISTIK & ACHIEVEMENTS
+       ===================================================================== */
+    function renderStats() {
+      const pool = COUNTRIES.filter(c => c.core || state.includeEurasia);
+      const acc = state.totalAttempts ? Math.round((state.totalCorrect / state.totalAttempts) * 100) : 0;
+      const mastered = pool.filter(c => getP(c.id).box >= 5).length;
+
+      document.getElementById('stats-backup-status').innerHTML = state.lastBackupAt
+        ? `✅ Letztes Backup: <strong>${new Date(state.lastBackupAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</strong>`
+        : '⚠️ Noch kein Backup erstellt — sichere deinen Fortschritt per Code oder Datei.';
+
+      document.getElementById('stats-kpis').innerHTML = [
+        { label: 'Gemeistert', val: `${mastered}/${pool.length}`, color: 'text-emerald-400' },
+        { label: 'Genauigkeit', val: `${acc}%`, color: 'text-cyan-400' },
+        { label: 'Blitz-Highscore', val: state.blitzHighscore, color: 'text-amber-400' },
+        { label: 'Paar-Bestzeit', val: state.matchBestTime ? `${state.matchBestTime}s` : '—', color: 'text-violet-400' },
+      ].map(k => `<div class="glass rounded-2xl p-4 text-center">
+        <div class="font-display font-bold text-2xl ${k.color}">${k.val}</div>
+        <div class="text-xs text-[var(--text-muted)] font-semibold mt-1">${k.label}</div>
+      </div>`).join('');
+
+      const boxes = [0, 0, 0, 0, 0, 0];
+      pool.forEach(c => boxes[getP(c.id).box]++);
+      const maxB = Math.max(...boxes, 1);
+      document.getElementById('stats-leitner-chart').innerHTML = boxes.map((cnt, i) => `
+        <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+          <span class="text-xs font-display font-bold">${cnt}</span>
+          <div class="w-full rounded-t-xl transition-all duration-500 ${i === 5 ? 'bg-emerald-400' : i >= 3 ? 'bg-cyan-400' : i >= 1 ? 'bg-amber-400' : 'bg-slate-600'}" style="height: ${Math.max(8, (cnt / maxB) * 100)}%"></div>
+          <span class="text-[11px] font-bold text-[var(--text-muted)]">Box ${i}</span>
+        </div>`).join('');
+
+      const regKeys = ['west', 'nord', 'sued', 'zwerg', 'ost', 'balkan'];
+      if (state.includeEurasia) regKeys.push('eurasien');
+      document.getElementById('stats-region-bars').innerHTML = regKeys.map(rk => {
+        const list = COUNTRIES.filter(c => c.region === rk);
+        const m = list.filter(c => getP(c.id).box >= 5).length;
+        const pct = Math.round((m / list.length) * 100);
+        return `<div class="space-y-1">
+          <div class="flex justify-between text-xs font-semibold"><span>${REGIONS[rk].label}</span><span class="text-[var(--text-muted)]">${m}/${list.length} (${pct}%)</span></div>
+          <div class="w-full h-2.5 rounded-full bg-slate-500/20 overflow-hidden"><div class="h-full rounded-full transition-all duration-500" style="width:${pct}%;background:${REGIONS[rk].color}"></div></div>
+        </div>`;
+      }).join('');
+
+      const baust = pool.filter(isBaustelle).sort((a, b) => computeStruggleScore(b) - computeStruggleScore(a));
+      document.getElementById('stats-struggle-list').innerHTML = baust.length === 0
+        ? `<div class="text-sm text-[var(--text-muted)] py-4 text-center">Super! Aktuell keine offenen Baustellen.</div>`
+        : baust.map(c => {
+          const p = getP(c.id);
+          const err = Math.round((p.wrong / Math.max(1, p.attempts)) * 100);
+          return `<div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-500/10">
+            <button onclick="openCountryModal('${c.id}')" class="flex items-center gap-3 text-left flex-1 min-w-0">
+              ${flagHtml(c, 'w-9 h-6 rounded object-cover')}
+              <div class="truncate"><span class="font-display font-bold text-sm">${c.name}</span><span class="text-xs text-[var(--text-muted)] ml-1.5">${c.capital}</span></div>
+            </button>
+            <span class="text-xs font-bold text-rose-400 shrink-0">🔥 ${err}% Fehler</span>
+          </div>`;
+        }).join('');
+
+      document.getElementById('stats-achievements').innerHTML = ACHIEVEMENTS.map(a => {
+        const unlocked = state.achievements.includes(a.id);
+        return `<div class="p-3.5 rounded-2xl border text-center space-y-1 transition ${unlocked ? 'bg-amber-500/10 border-amber-400/50' : 'bg-slate-500/5 border-[var(--border)] opacity-50 grayscale'}">
+          <div class="text-2xl">${a.icon}</div>
+          <div class="font-display font-bold text-xs">${a.title}</div>
+          <div class="text-[10px] text-[var(--text-muted)]">${a.desc}</div>
+        </div>`;
+      }).join('');
+    }
+
+    /* =====================================================================
+       11. DRAG-AND-DROP, KEYBOARD SHORTCUTS & INIT
+       ===================================================================== */
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (currentTab === 'lernen' && currentLearnSub === 'karten' && e.code === 'Space') {
+        e.preventDefault(); flipFlashcard();
+      }
+      if (currentTab === 'arena' && quiz && (quiz.mode === 'mc' || quiz.mode === 'blitz')) {
+        if (['1','2','3','4'].includes(e.key) && !quiz.answered) {
+          const b = document.querySelectorAll('.mc-opt')[parseInt(e.key, 10) - 1];
+          if (b) b.click();
+        } else if (e.key === 'Enter' && quiz.answered && quiz.mode !== 'blitz') {
+          nextQuestion();
+        }
+      }
+    });
+
+    window.onload = function () {
+      // Wire up Drag & Drop on Import zone
+      const dz = document.getElementById('tm-dropzone');
+      if (dz) {
+        ['dragover', 'dragenter'].forEach(ev => dz.addEventListener(ev, e => {
+          e.preventDefault();
+          dz.classList.add('border-violet-400', 'bg-violet-500/10');
+        }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
+          e.preventDefault();
+          dz.classList.remove('border-violet-400', 'bg-violet-500/10');
+        }));
+        dz.addEventListener('drop', e => {
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleImportFile(file);
+        });
+      }
+
+      applySettingsUI();
+      renderRegionPills();
+      updateArenaScopeDropdown();
+      selectMode('mc');
+      updateHeaderAndDash();
+      switchTab('start');
+    };
+  </script>
+</body>
+</html>
